@@ -127,7 +127,7 @@ struct ContentView: View {
                         if screen == .clear {
                             ClearOverlayView(
                                 summary: clearSummary,
-                                poseSnapshots: selectedGame == .animal ? poseSnapshots : [],
+                                poseSnapshots: (selectedGame == .animal || selectedGame == .wall) ? poseSnapshots : [],
                                 hoveredGlobalTarget: hoveredGlobalTarget,
                                 onReplay: { startCountdown() },
                                 onOtherGame: {
@@ -191,7 +191,11 @@ struct ContentView: View {
                         .stroke(Color(red: 0.13, green: 1.0, blue: 0.53), style: StrokeStyle(lineWidth: 6, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .frame(width: 64, height: 64)
-                    Text("✋").font(.system(size: 24))
+                    BundleImage.swiftUIImage(named: "ui_hand")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 32, height: 32)
+                        .shadow(color: .black.opacity(0.28), radius: 4, y: 2)
                 }
                 .shadow(color: .green.opacity(0.65), radius: 12)
                 .position(x: camera.airCursor.x * rootSize.width, y: camera.airCursor.y * rootSize.height)
@@ -215,7 +219,11 @@ struct ContentView: View {
             BundleImage.warmUpInBackground([
                 "logo_pangpang", "momo", "popo", "momo_head", "popo_head",
                 "card_fruit", "card_balloon", "card_freeze", "card_animal",
-                "card_jungle", "card_mole", "card_balance"
+                "card_jungle", "card_mole", "card_balance", "card_wall",
+                "ui_star", "ui_fire", "ui_sparkle", "ui_hand",
+                "ui_timer", "ui_camera", "ui_replay", "ui_gamepad",
+                "ui_gear", "ui_tv", "ui_pause", "ui_play",
+                "ui_leaf", "ui_speaker", "ui_heart", "ui_rainbow"
             ])
             SoundEngine.shared.volume = Float(settings.volume)
             wireScene()
@@ -621,38 +629,50 @@ struct ReadyOverlayView: View {
             }
             .allowsHitTesting(false)
 
-            // AR Capsules for 1P or 2P
-            HStack(spacing: 70) {
-                ForEach(0..<settings.players, id: \.self) { idx in
-                    let isOk = readyHold[idx] >= 1.0
-                    let col = idx == 0 ? Color(red: 0.36, green: 0.90, blue: 0.85) : Color(red: 1.0, green: 0.54, blue: 0.58)
-                    ZStack {
-                        Capsule()
-                            .fill(isOk ? col.opacity(0.16) : Color.white.opacity(0.08))
-                            .overlay(
-                                Capsule()
-                                    .stroke(col, style: StrokeStyle(lineWidth: isOk ? 6 : 3.5, dash: isOk ? [] : [10, 8]))
-                            )
-                            .frame(width: 170, height: 245)
+            // Evenly spaced AR Capsules for 1P or 2P (left == center == right gap, OK-only badge)
+            GeometryReader { geo in
+                let capW = min(220, geo.size.width * (settings.players == 1 ? 0.30 : 0.26))
+                let capH = min(320, geo.size.height * 0.68)
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    ForEach(0..<settings.players, id: \.self) { idx in
+                        let isOk = readyHold[idx] >= 1.0
+                        let baseCol = idx == 0 ? Color(red: 0.36, green: 0.90, blue: 0.85) : Color(red: 1.0, green: 0.54, blue: 0.58)
+                        let strokeCol = isOk ? Color(red: 0.133, green: 1.0, blue: 0.533) : baseCol
+                        ZStack {
+                            Capsule()
+                                .fill(isOk ? Color(red: 0.133, green: 1.0, blue: 0.533).opacity(0.16) : Color.white.opacity(0.08))
+                                .overlay(
+                                    Capsule()
+                                        .stroke(strokeCol, style: StrokeStyle(lineWidth: isOk ? 7 : 4, dash: isOk ? [] : [10, 8]))
+                                )
+                                .shadow(color: isOk ? strokeCol.opacity(0.45) : .clear, radius: 14)
+                                .frame(width: capW, height: capH)
 
-                        VStack {
-                            Text(isOk ? "✓ P\(idx + 1) OK!" : (idx == 0 ? "P1 · 모모" : "P2 · 포포"))
-                                .font(AppFont.swiftUIFont(size: 16))
-                                .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 6)
-                                .background(isOk ? col.opacity(0.35) : .white.opacity(0.92), in: Capsule())
-                                .offset(y: -14)
-                            Spacer()
-                            BundleImage.swiftUIImage(named: idx == 0 ? "momo_head" : "popo_head")
-                                .resizable().scaledToFit().frame(width: 48, height: 48)
-                                .offset(y: 12)
+                            VStack {
+                                if isOk {
+                                    Text("✓ OK!")
+                                        .font(AppFont.swiftUIFont(size: 17))
+                                        .foregroundStyle(Color(red: 0.024, green: 0.306, blue: 0.231))
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 6)
+                                        .background(Color(red: 0.133, green: 1.0, blue: 0.533), in: Capsule())
+                                        .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
+                                        .offset(y: -14)
+                                }
+                                Spacer()
+                                BundleImage.swiftUIImage(named: idx == 0 ? "momo_head" : "popo_head")
+                                    .resizable().scaledToFit().frame(width: 52, height: 52)
+                                    .offset(y: 12)
+                            }
+                            .frame(height: capH)
                         }
-                        .frame(height: 245)
+                        Spacer(minLength: 0)
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .offset(y: 22)
             }
-            .offset(y: 26)
 
             // Top bar + Banner
             VStack {
@@ -666,10 +686,20 @@ struct ReadyOverlayView: View {
                     }
                     .handTarget("ready_back", hovered: hoveredGlobalTarget)
                     HStack(spacing: 6) {
-                        Circle().fill(.red).frame(width: 8, height: 8)
-                        Text(camera.isUsingCamera ? "LIVE · \(settings.players)P" : "🛠️ DEV · \(settings.players)P")
-                            .font(.system(size: 13, weight: .heavy))
-                            .foregroundStyle(.white)
+                        if camera.isUsingCamera {
+                            Circle().fill(.red).frame(width: 8, height: 8)
+                            Text("LIVE · \(settings.players)P")
+                                .font(.system(size: 13, weight: .heavy))
+                                .foregroundStyle(.white)
+                        } else {
+                            BundleImage.swiftUIImage(named: "ui_gear")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 15, height: 15)
+                            Text("DEV · \(settings.players)P")
+                                .font(.system(size: 13, weight: .heavy))
+                                .foregroundStyle(.white)
+                        }
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
@@ -678,13 +708,17 @@ struct ReadyOverlayView: View {
                     Spacer()
 
                     Button(action: { SoundEngine.shared.playClick(); onSkip() }) {
-                        Text("바로 시작 ▶")
-                            .font(AppFont.swiftUIFont(size: 15))
-                            .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .background(.white.opacity(0.95), in: Capsule())
-                            .shadow(color: .black.opacity(0.10), radius: 8, y: 3)
+                        HStack(spacing: 6) {
+                            Text("바로 시작")
+                                .font(AppFont.swiftUIFont(size: 15))
+                                .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
+                            BundleImage.swiftUIImage(named: "ui_play")
+                                .resizable().scaledToFit().frame(width: 16, height: 16)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(.white.opacity(0.95), in: Capsule())
+                        .shadow(color: .black.opacity(0.10), radius: 8, y: 3)
                     }
                     .handTarget("ready_skip", hovered: hoveredGlobalTarget)
                 }
@@ -716,37 +750,38 @@ struct ReadyOverlayView: View {
                         .fill(
                             RadialGradient(
                                 colors: [
-                                    Color(red: 1.0, green: 0.91, blue: 0.47).opacity(0.26),
-                                    Color(red: 1.0, green: 0.77, blue: 0.0).opacity(0.08),
+                                    Color(red: 1.0, green: 0.91, blue: 0.47).opacity(0.34),
+                                    Color(red: 1.0, green: 0.77, blue: 0.0).opacity(0.10),
                                 ],
                                 center: .center,
-                                startRadius: 6,
-                                endRadius: 68
+                                startRadius: 8,
+                                endRadius: 96
                             )
                         )
                         .overlay(
                             Circle()
-                                .stroke(Color(red: 1.0, green: 0.831, blue: 0.231), lineWidth: 10)
+                                .stroke(Color(red: 1.0, green: 0.831, blue: 0.231), lineWidth: 13)
                         )
                         .overlay(
                             Circle()
-                                .inset(by: 6)
-                                .stroke(Color.white.opacity(0.45), lineWidth: 2)
+                                .inset(by: 8)
+                                .stroke(Color.white.opacity(0.50), lineWidth: 2.5)
                         )
-                        .frame(width: 136, height: 136)
-                        .shadow(color: Color(red: 1.0, green: 0.831, blue: 0.231).opacity(0.75), radius: 24)
+                        .frame(width: 196, height: 196)
+                        .shadow(color: Color(red: 1.0, green: 0.831, blue: 0.231).opacity(0.82), radius: 30)
 
                     StrokedJuaText(
                         text: "\(countdownVal)",
-                        size: 74,
+                        size: 112,
                         fillColor: Color(red: 1.0, green: 0.894, blue: 0.369),
-                        strokeColor: Color(red: 0.851, green: 0.525, blue: 0.0),
-                        strokeWidth: 3.2,
-                        shadowColor: Color(red: 0.627, green: 0.345, blue: 0.0).opacity(0.55),
-                        shadowRadius: 10,
-                        shadowY: 5
+                        strokeColor: Color(red: 0.761, green: 0.420, blue: 0.0),
+                        strokeWidth: 4.0,
+                        shadowColor: Color(red: 0.627, green: 0.345, blue: 0.0).opacity(0.62),
+                        shadowRadius: 12,
+                        shadowY: 6
                     )
                 }
+                .offset(y: 16)
             }
         }
     }
@@ -770,9 +805,10 @@ struct InGameHUDView: View {
                     SoundEngine.shared.playClick()
                     onPause()
                 }) {
-                    Image(systemName: "pause.fill")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(Color(red: 0.2, green: 0.25, blue: 0.35))
+                    BundleImage.swiftUIImage(named: "ui_pause")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 24, height: 24)
                         .frame(width: 46, height: 46)
                         .background(.ultraThinMaterial, in: Circle())
                         .overlay(Circle().stroke(.white.opacity(0.75), lineWidth: 2))
@@ -780,8 +816,8 @@ struct InGameHUDView: View {
 
                 Spacer()
 
-                // Hide redundant top-center progress dots in games with dedicated visual progress UI (.animal & .jungle)
-                if gameType != .animal && gameType != .jungle {
+                // Hide redundant top-center progress dots in games with dedicated visual progress UI (.animal, .jungle, .wall)
+                if gameType != .animal && gameType != .jungle && gameType != .wall {
                     HStack(spacing: 8) {
                         ForEach(0..<max(1, progressTotal), id: \.self) { i in
                             Circle()
@@ -797,9 +833,10 @@ struct InGameHUDView: View {
                 Spacer()
 
                 HStack(spacing: 7) {
-                    Image(systemName: "star.fill")
-                        .foregroundStyle(Color(red: 1.0, green: 0.831, blue: 0.231))
-                        .font(.system(size: 19))
+                    BundleImage.swiftUIImage(named: "ui_star")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 24, height: 24)
                         .shadow(color: Color.orange.opacity(0.35), radius: 2, y: 1)
                     Text("\(score)")
                         .font(AppFont.swiftUIFont(size: 25))
@@ -868,18 +905,25 @@ struct ClearOverlayView: View {
 
                 HStack(spacing: 6) {
                     ForEach(0..<3, id: \.self) { idx in
-                        Image(systemName: "star.fill")
-                            .font(.system(size: poseSnapshots.isEmpty ? 32 : 24))
-                            .foregroundStyle(.yellow)
+                        BundleImage.swiftUIImage(named: "ui_star")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: poseSnapshots.isEmpty ? 36 : 28, height: poseSnapshots.isEmpty ? 36 : 28)
                             .shadow(color: .orange.opacity(0.45), radius: 5, y: 2)
                             .scaleEffect(starShow[idx] ? 1.0 : 0.15)
                             .opacity(starShow[idx] ? 1.0 : 0.0)
                             .animation(.spring(response: 0.42, dampingFraction: 0.58), value: starShow[idx])
                     }
                 }
-                Text(poseSnapshots.isEmpty ? "최고야! 짝짝짝!" : "📸 최고야! 오늘의 변신 앨범!")
-                    .font(AppFont.swiftUIFont(size: poseSnapshots.isEmpty ? 32 : 26))
-                    .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
+                HStack(spacing: 8) {
+                    if !poseSnapshots.isEmpty {
+                        BundleImage.swiftUIImage(named: "ui_camera")
+                            .resizable().scaledToFit().frame(width: 28, height: 28)
+                    }
+                    Text(poseSnapshots.isEmpty ? "최고야! 짝짝짝!" : "최고야! 오늘의 변신 앨범!")
+                        .font(AppFont.swiftUIFont(size: poseSnapshots.isEmpty ? 32 : 26))
+                        .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
+                }
                 Text(summary)
                     .font(AppFont.swiftUIFont(size: poseSnapshots.isEmpty ? 16 : 14))
                     .foregroundStyle(Color(red: 0.392, green: 0.443, blue: 0.533))
@@ -921,49 +965,58 @@ struct ClearOverlayView: View {
             // Bottom floating action dock (hand hover 1.2s OR instant touch!)
             HStack(spacing: 18) {
                 Button(action: { SoundEngine.shared.playClick(); onReplay() }) {
-                    Text("🔄 다시 하기")
-                        .font(AppFont.swiftUIFont(size: 22))
-                        .foregroundStyle(.white)
-                        .shadow(color: Color(red: 0.725, green: 0.431, blue: 0.0).opacity(0.35), radius: 2, y: 1)
-                        .padding(.horizontal, 32)
-                        .padding(.vertical, 13)
-                        .background(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 1.0, green: 0.886, blue: 0.290),
-                                    Color(red: 1.0, green: 0.761, blue: 0.039),
-                                    Color(red: 0.961, green: 0.686, blue: 0.0),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            in: Capsule()
-                        )
-                        .overlay(Capsule().stroke(.white.opacity(0.55), lineWidth: 2))
-                        .shadow(color: Color(red: 0.949, green: 0.678, blue: 0.0).opacity(0.42), radius: 10, y: 5)
+                    HStack(spacing: 8) {
+                        BundleImage.swiftUIImage(named: "ui_replay")
+                            .resizable().scaledToFit().frame(width: 26, height: 26)
+                        Text("다시 하기")
+                            .font(AppFont.swiftUIFont(size: 22))
+                    }
+                    .foregroundStyle(.white)
+                    .shadow(color: Color(red: 0.620, green: 0.294, blue: 0.0).opacity(0.88), radius: 0, y: 2)
+                    .padding(.horizontal, 30)
+                    .padding(.vertical, 12)
+                    .background(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 1.0, green: 0.824, blue: 0.180),
+                                Color(red: 1.0, green: 0.682, blue: 0.0),
+                                Color(red: 0.910, green: 0.529, blue: 0.0),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        in: Capsule()
+                    )
+                    .overlay(Capsule().stroke(.white.opacity(0.78), lineWidth: 2.5))
+                    .shadow(color: Color(red: 0.910, green: 0.529, blue: 0.0).opacity(0.42), radius: 10, y: 5)
                 }
                 .handTarget("clear_replay", hovered: hoveredGlobalTarget)
 
                 Button(action: { SoundEngine.shared.playClick(); onOtherGame() }) {
-                    Text("🎮 다른 놀이")
-                        .font(AppFont.swiftUIFont(size: 22))
-                        .foregroundStyle(.white)
-                        .shadow(color: Color(red: 0.10, green: 0.45, blue: 0.42).opacity(0.32), radius: 2, y: 1)
-                        .padding(.horizontal, 32)
-                        .padding(.vertical, 13)
-                        .background(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.455, green: 0.918, blue: 0.878),
-                                    Color(red: 0.247, green: 0.784, blue: 0.741),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            in: Capsule()
-                        )
-                        .overlay(Capsule().stroke(.white.opacity(0.65), lineWidth: 2.5))
-                        .shadow(color: Color(red: 0.247, green: 0.784, blue: 0.741).opacity(0.38), radius: 10, y: 5)
+                    HStack(spacing: 8) {
+                        BundleImage.swiftUIImage(named: "ui_gamepad")
+                            .resizable().scaledToFit().frame(width: 38, height: 34)
+                            .padding(.vertical, -4)
+                        Text("다른 놀이")
+                            .font(AppFont.swiftUIFont(size: 22))
+                    }
+                    .foregroundStyle(.white)
+                    .shadow(color: Color(red: 0.035, green: 0.306, blue: 0.282).opacity(0.55), radius: 0, y: 2)
+                    .padding(.horizontal, 30)
+                    .padding(.vertical, 12)
+                    .background(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.235, green: 0.847, blue: 0.792),
+                                Color(red: 0.075, green: 0.620, blue: 0.573),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        in: Capsule()
+                    )
+                    .overlay(Capsule().stroke(.white.opacity(0.78), lineWidth: 2.5))
+                    .shadow(color: Color(red: 0.075, green: 0.620, blue: 0.573).opacity(0.38), radius: 10, y: 5)
                 }
                 .handTarget("clear_other", hovered: hoveredGlobalTarget)
             }
@@ -1081,47 +1134,56 @@ struct PauseModalView: View {
                     .font(AppFont.swiftUIFont(size: 28))
                     .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
                 Button(action: { SoundEngine.shared.playClick(); onResume() }) {
-                    Text("▶ 계속 놀기")
-                        .font(AppFont.swiftUIFont(size: 21))
-                        .foregroundStyle(.white)
-                        .shadow(color: Color(red: 0.725, green: 0.431, blue: 0.0).opacity(0.32), radius: 2, y: 1)
-                        .frame(width: 220, height: 50)
-                        .background(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 1.0, green: 0.886, blue: 0.290),
-                                    Color(red: 1.0, green: 0.761, blue: 0.039),
-                                    Color(red: 0.961, green: 0.686, blue: 0.0),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            in: Capsule()
-                        )
-                        .overlay(Capsule().stroke(.white.opacity(0.5), lineWidth: 2))
-                        .shadow(color: Color(red: 0.949, green: 0.678, blue: 0.0).opacity(0.36), radius: 10, y: 4)
+                    HStack(spacing: 8) {
+                        BundleImage.swiftUIImage(named: "ui_play")
+                            .resizable().scaledToFit().frame(width: 22, height: 22)
+                        Text("계속 놀기")
+                            .font(AppFont.swiftUIFont(size: 21))
+                    }
+                    .foregroundStyle(.white)
+                    .shadow(color: Color(red: 0.620, green: 0.294, blue: 0.0).opacity(0.88), radius: 0, y: 2)
+                    .frame(width: 220, height: 50)
+                    .background(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 1.0, green: 0.824, blue: 0.180),
+                                Color(red: 1.0, green: 0.682, blue: 0.0),
+                                Color(red: 0.910, green: 0.529, blue: 0.0),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        in: Capsule()
+                    )
+                    .overlay(Capsule().stroke(.white.opacity(0.78), lineWidth: 2.5))
+                    .shadow(color: Color(red: 0.910, green: 0.529, blue: 0.0).opacity(0.38), radius: 10, y: 4)
                 }
                 .handTarget("pause_resume", hovered: hoveredGlobalTarget)
 
                 Button(action: { SoundEngine.shared.playClick(); onQuit() }) {
-                    Text("🎮 다른 놀이")
-                        .font(AppFont.swiftUIFont(size: 21))
-                        .foregroundStyle(.white)
-                        .shadow(color: Color(red: 0.10, green: 0.45, blue: 0.42).opacity(0.30), radius: 2, y: 1)
-                        .frame(width: 220, height: 50)
-                        .background(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.455, green: 0.918, blue: 0.878),
-                                    Color(red: 0.247, green: 0.784, blue: 0.741),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            in: Capsule()
-                        )
-                        .overlay(Capsule().stroke(.white.opacity(0.65), lineWidth: 2.5))
-                        .shadow(color: Color(red: 0.247, green: 0.784, blue: 0.741).opacity(0.34), radius: 10, y: 4)
+                    HStack(spacing: 8) {
+                        BundleImage.swiftUIImage(named: "ui_gamepad")
+                            .resizable().scaledToFit().frame(width: 36, height: 32)
+                            .padding(.vertical, -4)
+                        Text("다른 놀이")
+                            .font(AppFont.swiftUIFont(size: 21))
+                    }
+                    .foregroundStyle(.white)
+                    .shadow(color: Color(red: 0.035, green: 0.306, blue: 0.282).opacity(0.55), radius: 0, y: 2)
+                    .frame(width: 220, height: 50)
+                    .background(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.235, green: 0.847, blue: 0.792),
+                                Color(red: 0.075, green: 0.620, blue: 0.573),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        in: Capsule()
+                    )
+                    .overlay(Capsule().stroke(.white.opacity(0.78), lineWidth: 2.5))
+                    .shadow(color: Color(red: 0.075, green: 0.620, blue: 0.573).opacity(0.34), radius: 10, y: 4)
                 }
                 .handTarget("pause_quit", hovered: hoveredGlobalTarget)
             }

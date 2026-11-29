@@ -376,12 +376,35 @@ export class SoundEngine {
     });
   }
 
-  /** Crisp neon-mint whoosh + sparkle chime when passing through the Silhouette Wall */
+  /** Crisp neon-mint whoosh + sparkle chime when passing through the Foam Wall */
   playWallPass() {
     this.tone(360, 0.14, { type: "sine", gain: 0.22, freqEnd: 980 });
     [659.25, 880.0, 1174.66, 1567.98].forEach((f, i) => {
       this.tone(f, 0.26, { type: "triangle", gain: 0.22, delay: 0.04 + i * 0.04 });
     });
+  }
+
+  /** Rhythmic countdown tick during Step 1 Wall Prep (5..4..3..2..1) */
+  playWallTick(secLeft) {
+    const freq = secLeft <= 1 ? 880 : secLeft <= 2 ? 740 : secLeft <= 3 ? 620 : 520;
+    this.tone(freq, 0.11, { type: "triangle", gain: secLeft <= 3 ? 0.22 : 0.14 });
+    if (secLeft <= 3) {
+      this.tone(freq * 1.5, 0.08, { type: "sine", gain: 0.10, delay: 0.04 });
+    }
+  }
+
+  /** High-energy whoosh + slide whistle launch when Wall Rush begins! */
+  playWallRush() {
+    this.playWindWhoosh();
+    this.tone(240, 0.32, { type: "sawtooth", gain: 0.14, freqEnd: 780 });
+    this.tone(480, 0.22, { type: "triangle", gain: 0.18, freqEnd: 1120, delay: 0.05 });
+  }
+
+  /** Comical soft rubber boing-boing bounce when kid giggles on foam wall bump! */
+  playWallBounce() {
+    this.tone(210, 0.16, { type: "sine", gain: 0.26, freqEnd: 460 });
+    this.tone(420, 0.18, { type: "triangle", gain: 0.22, freqEnd: 190, delay: 0.11 });
+    this.tone(280, 0.16, { type: "sine", gain: 0.18, freqEnd: 520, delay: 0.24 });
   }
 
   startBgm(track = "fruit", rate = 1.0) {

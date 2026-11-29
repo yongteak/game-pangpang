@@ -53,9 +53,10 @@ struct HomeScreenView: View {
                             SoundEngine.shared.playClick()
                             onOpenSettings()
                         }) {
-                            Image(systemName: "gearshape.fill")
-                                .font(.system(size: 20, weight: .bold))
-                                .foregroundStyle(Color(red: 0.29, green: 0.35, blue: 0.44))
+                            BundleImage.swiftUIImage(named: "ui_gear")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 26, height: 26)
                                 .frame(width: 44, height: 44)
                                 .background(.ultraThinMaterial, in: Circle())
                                 .overlay(Circle().stroke(.white.opacity(0.8), lineWidth: 1.5))
@@ -129,27 +130,29 @@ struct HomeScreenView: View {
                             onStart()
                         }) {
                             HStack(spacing: 8) {
-                                Image(systemName: "play.fill")
-                                    .font(.system(size: 16, weight: .black))
+                                BundleImage.swiftUIImage(named: "ui_play")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 24, height: 24)
                                 Text("시작!")
                                     .font(AppFont.swiftUIFont(size: 25))
                             }
                             .foregroundStyle(.white)
-                            .shadow(color: Color(red: 0.725, green: 0.431, blue: 0.0).opacity(0.34), radius: 2, y: 1)
+                            .shadow(color: Color(red: 0.620, green: 0.294, blue: 0.0).opacity(0.88), radius: 0, y: 2)
                             .frame(minWidth: 186, minHeight: 50)
                             .background(
                                 LinearGradient(
                                     colors: [
-                                        Color(red: 1.0, green: 0.886, blue: 0.290),
-                                        Color(red: 1.0, green: 0.761, blue: 0.039),
-                                        Color(red: 0.961, green: 0.686, blue: 0.0),
+                                        Color(red: 1.0, green: 0.824, blue: 0.180),
+                                        Color(red: 1.0, green: 0.682, blue: 0.0),
+                                        Color(red: 0.910, green: 0.529, blue: 0.0),
                                     ],
                                     startPoint: .top,
                                     endPoint: .bottom
                                 ),
                                 in: Capsule()
                             )
-                            .overlay(Capsule().stroke(.white.opacity(0.5), lineWidth: 1.5))
+                            .overlay(Capsule().stroke(.white.opacity(0.78), lineWidth: 2.5))
                             .shadow(color: Color(red: 0.949, green: 0.678, blue: 0.0).opacity(0.38), radius: 12, y: 5)
                         }
                     }
@@ -288,7 +291,7 @@ private struct SelectTargetBoundsKey: PreferenceKey {
     }
 }
 
-// MARK: - 2. Stage Select Screen (7-Game Horizontal 4-Card Carousel + Live Camera + Air Cursor!)
+// MARK: - 2. Stage Select Screen (8-Game Horizontal 4-Card Carousel + Live Camera + Air Cursor!)
 struct StageSelectView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var camera: VisionCameraManager
@@ -364,9 +367,10 @@ struct StageSelectView: View {
                         HStack(spacing: 10) {
                             PlayerSegmentPill(players: $settings.players, prefix: "select", hoveredTarget: hoveredGlobalTarget)
                             Button(action: { SoundEngine.shared.playClick(); onOpenSettings() }) {
-                                Image(systemName: "gearshape.fill")
-                                    .font(.system(size: 18, weight: .bold))
-                                    .foregroundStyle(Color(red: 0.29, green: 0.35, blue: 0.44))
+                                BundleImage.swiftUIImage(named: "ui_gear")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 25, height: 25)
                                     .frame(width: 44, height: 44)
                                     .background(.white.opacity(0.95), in: Circle())
                                     .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
@@ -410,9 +414,10 @@ struct StageSelectView: View {
 
                                         HStack(spacing: 3) {
                                             ForEach(0..<lvl, id: \.self) { _ in
-                                                Image(systemName: "flame.fill")
-                                                    .font(.system(size: 11))
-                                                    .foregroundStyle(lvl == 1 ? .green : lvl == 2 ? .orange : .red)
+                                                BundleImage.swiftUIImage(named: "ui_fire")
+                                                    .resizable()
+                                                    .scaledToFit()
+                                                    .frame(width: 14, height: 14)
                                             }
                                             Text(game.intensityLabel(quietMode: settings.quietMode))
                                                 .font(AppFont.swiftUIFont(size: 13))
@@ -509,15 +514,24 @@ struct StageSelectView: View {
 
                     Spacer(minLength: 0)
 
-                    Text("✋ 한 손을 카드에 1.5초 올리거나 ◀ ▶ 에 0.8초 올려 넘겨요! · \(settings.quietMode ? "🪶 층간소음 모드 ON" : "🔥 활기찬 모드")")
-                        .font(AppFont.swiftUIFont(size: 13.5))
-                        .foregroundStyle(Color(red: 0.14, green: 0.26, blue: 0.30))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 5)
-                        .background(.white.opacity(0.86), in: Capsule())
-                        .padding(.bottom, 6)
+                    HStack(spacing: 5) {
+                        BundleImage.swiftUIImage(named: "ui_hand")
+                            .resizable().scaledToFit().frame(width: 17, height: 17)
+                        Text("한 손을 카드에 1.5초 올리거나 ◀ ▶ 에 0.8초 올려 넘겨요! ·")
+                            .font(AppFont.swiftUIFont(size: 13.5))
+                            .foregroundStyle(Color(red: 0.14, green: 0.26, blue: 0.30))
+                        BundleImage.swiftUIImage(named: settings.quietMode ? "ui_leaf" : "ui_fire")
+                            .resizable().scaledToFit().frame(width: 16, height: 16)
+                        Text(settings.quietMode ? "층간소음 모드 ON" : "활기찬 모드")
+                            .font(AppFont.swiftUIFont(size: 13.5))
+                            .foregroundStyle(Color(red: 0.14, green: 0.26, blue: 0.30))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 5)
+                    .background(.white.opacity(0.86), in: Capsule())
+                    .padding(.bottom, 6)
                 }
 
                 // Bottom-right peeking mascots
@@ -544,9 +558,15 @@ struct StageSelectView: View {
                             )
                             .rotationEffect(.degrees(-90))
                             .frame(width: 64, height: 64)
-                        Text(hoveredArrow == -1 ? "◀" : (hoveredArrow == 1 ? "▶" : "✋"))
-                            .font(.system(size: 24, weight: .black))
-                            .foregroundStyle(.white)
+                        if hoveredArrow == -1 || hoveredArrow == 1 {
+                            Text(hoveredArrow == -1 ? "◀" : "▶")
+                                .font(.system(size: 24, weight: .black))
+                                .foregroundStyle(.white)
+                        } else {
+                            BundleImage.swiftUIImage(named: "ui_hand")
+                                .resizable().scaledToFit().frame(width: 32, height: 32)
+                                .shadow(color: .black.opacity(0.28), radius: 4, y: 2)
+                        }
                     }
                     .shadow(color: (hoveredArrow != 0 ? Color.yellow : Color.green).opacity(0.65), radius: 12)
                     .position(x: camera.airCursor.x * geo.size.width, y: camera.airCursor.y * geo.size.height)
@@ -788,7 +808,7 @@ struct SettingsModalView: View {
                     .padding(.bottom, 10)
 
                     // Row 1: Players (Hand + Touch)
-                    settingRow(icon: "person.2.fill", title: "플레이 인원") {
+                    settingRow(asset: "momo_head", title: "플레이 인원") {
                         HStack(spacing: 6) {
                             pillOpt("1인", active: settings.players == 1, id: "set_1p") { settings.players = 1 }
                             pillOpt("2인", active: settings.players == 2, id: "set_2p") { settings.players = 2 }
@@ -797,13 +817,13 @@ struct SettingsModalView: View {
                     Divider()
 
                     // Row 2: Quiet Mode (Hand + Touch)
-                    settingRow(icon: "leaf.fill", title: "층간소음 모드") {
+                    settingRow(asset: "ui_leaf", title: "층간소음 모드") {
                         togglePill(isOn: settings.quietMode, id: "set_quiet") { settings.quietMode.toggle() }
                     }
                     Divider()
 
                     // Row 3: Play Speed (Hand + Touch)
-                    settingRow(icon: "gauge.medium", title: "놀이 속도") {
+                    settingRow(asset: "ui_timer", title: "놀이 속도") {
                         HStack(spacing: 5) {
                             ForEach(PlaySpeed.allCases, id: \.rawValue) { sp in
                                 pillOpt(sp.label, active: settings.speedRaw == sp.rawValue, id: "set_\(sp.rawValue)") {
@@ -814,8 +834,8 @@ struct SettingsModalView: View {
                     }
                     Divider()
 
-                    // Row 4: Sound & AirPlay TV (Hand -/+ + Touch Slider)
-                    settingRow(icon: "speaker.wave.2.fill", title: "소리 · TV 연결") {
+                    // Row 4: Sound (Hand -/+ Volume)
+                    settingRow(asset: "ui_speaker", title: "소리") {
                         HStack(spacing: 8) {
                             Button(action: {
                                 settings.volume = max(0, settings.volume - 0.2)
@@ -847,22 +867,12 @@ struct SettingsModalView: View {
                                     .background(Color(white: 0.94), in: Circle())
                             }
                             .handTarget("set_vol_up", hovered: hoveredGlobalTarget)
-
-                            HStack(spacing: 4) {
-                                AirPlayButton().frame(width: 24, height: 24)
-                                Text("TV")
-                                    .font(AppFont.swiftUIFont(size: 13.5))
-                                    .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color(white: 0.95), in: Capsule())
                         }
                     }
                     Divider()
 
                     // Row 5: Developer Mode (Hand + Touch)
-                    settingRow(icon: "hammer.fill", title: "개발자 모드 (터치 테스트)") {
+                    settingRow(asset: "ui_gear", title: "개발자 모드 (터치 테스트)") {
                         togglePill(isOn: settings.devMode, id: "set_dev") { settings.devMode.toggle() }
                     }
                 }
@@ -912,13 +922,14 @@ struct SettingsModalView: View {
         .handTarget(id, hovered: hoveredGlobalTarget)
     }
 
-    private func settingRow<Content: View>(icon: String, title: String, @ViewBuilder trailing: () -> Content) -> some View {
+    private func settingRow<Content: View>(asset: String, title: String, @ViewBuilder trailing: () -> Content) -> some View {
         HStack {
             HStack(spacing: 10) {
-                Image(systemName: icon)
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Color(red: 0.35, green: 0.42, blue: 0.52))
-                    .frame(width: 30, height: 30)
+                BundleImage.swiftUIImage(named: asset)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 22, height: 22)
+                    .frame(width: 32, height: 32)
                     .background(Color(white: 0.94), in: Circle())
                 Text(title)
                     .font(AppFont.swiftUIFont(size: 16.5))

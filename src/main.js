@@ -47,10 +47,10 @@ class PangPangApp {
     this.paused = false;
     this.lastTime = performance.now();
 
-    // Horizontal stage-select carousel state (7 games, 4 visible at once -> offsets 0..3)
+    // Horizontal stage-select carousel state (8 games, 4 visible at once -> offsets 0..4)
     this.carouselIndex = 0;
     this.carouselVisible = 4;
-    this.carouselMax = 3;
+    this.carouselMax = 4;
     this.arrowDwellDir = 0;
     this.arrowDwellProgress = 0;
     this.arrowCooldown = 0;
@@ -140,7 +140,7 @@ class PangPangApp {
         this.el.scorePill.classList.add("bump");
       },
       onProgress: (done, total) => {
-        const hideDots = this.selectedGame === "animal" || this.selectedGame === "jungle";
+        const hideDots = this.selectedGame === "animal" || this.selectedGame === "jungle" || this.selectedGame === "wall";
         this.el.progressDots.classList.toggle("hidden", hideDots);
         this.el.progressDots.innerHTML = "";
         if (hideDots) return;
@@ -175,7 +175,7 @@ class PangPangApp {
       },
       onFinish: (summary) => {
         this.el.clearSummary.textContent = summary;
-        if (this.selectedGame === "animal") {
+        if (this.selectedGame === "animal" || this.selectedGame === "wall") {
           this.renderPolaroidClearAlbum(summary);
         } else {
           this.el.screens.clear.classList.remove("has-polaroids");
@@ -455,7 +455,7 @@ class PangPangApp {
         }
       }
     });
-    document.getElementById("btn-tv-guide").addEventListener("click", () => {
+    document.getElementById("btn-tv-guide")?.addEventListener("click", () => {
       this.sound.playClick();
       this.el.tvGuideTip.classList.toggle("hidden");
     });
@@ -518,7 +518,9 @@ class PangPangApp {
     this.el.mascotPopo.classList.toggle("hidden-p2", p === 1);
     this.el.selectToggle1p.classList.toggle("active", p === 1);
     this.el.selectToggle2p.classList.toggle("active", p === 2);
-    this.el.readyLiveLabel.textContent = this.settings.devMode ? `🛠️ DEV · ${p}P` : `LIVE · ${p}P`;
+    this.el.readyLiveLabel.innerHTML = this.settings.devMode
+      ? `<img class="ui-ic" src="./assets/ui_gear.png" alt="" /> DEV · ${p}P`
+      : `LIVE · ${p}P`;
 
     this.el.setPlayers.querySelectorAll("button").forEach((b) => {
       b.classList.toggle("active", Number(b.dataset.val) === p);
@@ -526,14 +528,13 @@ class PangPangApp {
     this.el.setQuiet.checked = this.settings.quietMode;
     this.el.setDevMode.checked = Boolean(this.settings.devMode);
     this.el.noiseBanner.classList.remove("hidden");
-    this.el.noiseBanner.textContent = this.settings.quietMode
-      ? "✋ 한 손을 카드에 1.5초 올리거나 화살표·터치로 골라요! · 🪶 층간소음 모드 ON"
-      : "✋ 한 손을 카드에 1.5초 올리거나 화살표·터치로 골라요!";
-    const flameSvg =
-      '<svg class="flame-ic" viewBox="0 0 24 24"><path d="M12.7 2.2c.3 2.8-1.4 4.7-2.6 6.2-1.2 1.5-2.1 2.8-2.1 4.9 0 3 2.4 5.5 5.4 5.5 3.1 0 5.6-2.5 5.6-5.7 0-2.8-1.4-5.1-3.3-7.1-.2 1.4-.9 2.3-1.8 2.8.5-2.1-.1-4.8-1.2-6.6z"/></svg>';
+    this.el.noiseBanner.innerHTML = this.settings.quietMode
+      ? `<img class="ui-ic" src="./assets/ui_hand.png" alt="" /> 한 손을 카드에 1.5초 올리거나 화살표·터치로 골라요! · <img class="ui-ic" src="./assets/ui_leaf.png" alt="" /> 층간소음 모드 ON`
+      : `<img class="ui-ic" src="./assets/ui_hand.png" alt="" /> 한 손을 카드에 1.5초 올리거나 화살표·터치로 골라요!`;
+    const flameImg = '<img class="flame-ic" src="./assets/ui_fire.png" alt="" />';
     this.el.freezeMeta.innerHTML = this.settings.quietMode
-      ? `<span class="intensity-pill level-1" title="운동 강도"><span class="flames">${flameSvg}</span>살살</span>`
-      : `<span class="intensity-pill level-3" title="운동 강도"><span class="flames">${flameSvg}${flameSvg}${flameSvg}</span>힘껏</span>`;
+      ? `<span class="intensity-pill level-1" title="운동 강도"><span class="flames">${flameImg}</span>살살</span>`
+      : `<span class="intensity-pill level-3" title="운동 강도"><span class="flames">${flameImg}${flameImg}${flameImg}</span>힘껏</span>`;
 
     this.el.setSpeed.querySelectorAll("button").forEach((b) => {
       b.classList.toggle("active", b.dataset.val === this.settings.speed);
@@ -1086,6 +1087,24 @@ class PangPangApp {
       if (mImg) ctx.drawImage(mImg, 44, 146, 200, 220);
       if (pImg) ctx.drawImage(pImg, 236, 146, 200, 220);
       if (hImg) ctx.drawImage(hImg, 165, 92, 150, 150);
+    } else if (pose.isWallSmash) {
+      // Cute pastel foam wall cutout frame + cheering Momo inside!
+      ctx.fillStyle = "#7DD3FC";
+      ctx.beginPath();
+      ctx.roundRect(54, 72, 372, 308, 28);
+      ctx.fill();
+      ctx.fillStyle = "#FFFDF7";
+      ctx.beginPath();
+      ctx.arc(240, 212, 92, Math.PI, 0);
+      ctx.lineTo(332, 380);
+      ctx.lineTo(148, 380);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#22FF88";
+      ctx.lineWidth = 10;
+      ctx.stroke();
+      const mImg = this.getStickerImageSource("momo_dance1") || this.mascotHeads[0];
+      if (mImg) ctx.drawImage(mImg, 140, 152, 200, 210);
     } else {
       const mainImg = this.getStickerImageSource(pose.tex) || this.getStickerImageSource(`pose_${pose.id}`) || this.mascotHeads[0];
       if (mainImg) {
@@ -1176,7 +1195,21 @@ class PangPangApp {
     const cuts = [...this.polaroidCuts];
 
     // If player cleared fewer than 3 poses, gracefully fill remaining Polaroids from played deck so album is always lush!
-    const deck = this.engine.animalList || [];
+    const deck =
+      this.selectedGame === "wall"
+        ? (this.engine.wallDeck || []).map((w) => {
+            const sp = w.poseActive || w.poseP1 || w.poseP2;
+            return {
+              id: sp?.id || `wall_${w.wave}`,
+              name: sp?.name || "벽 뚫기",
+              caption: w.wallType === "coop" ? "합체 대성공!" : `${sp?.name || "벽"} 쏙!`,
+              color: w.isFever ? "#FFB703" : "#22FF88",
+              isCoop: w.wallType === "coop",
+              isWallSmash: true,
+              stickerTex: w.wallType === "coop" ? "fx_coop_heart" : "momo_dance1",
+            };
+          })
+        : this.engine.animalList || [];
     for (let i = 0; cuts.length < 3 && i < deck.length; i++) {
       const p = deck[i];
       if (cuts.some((c) => c.poseId === p.id)) continue;
@@ -1288,17 +1321,17 @@ class PangPangApp {
     this.drawCameraBrackets(w, h);
 
     const count = this.settings.players;
+    const capW = Math.min(270, w * 0.26);
+    const capH = Math.min(480, h * 0.72);
+    const capY = h * 0.55 - capH / 2;
+    const eqGap = (w - capW * 2) / 3;
     const zones =
       count === 1
-        ? [{ x: w * 0.5, label: "P1 · 모모", color: "#5CE5D8", pillBg: "#D8FAF6", idx: 0 }]
+        ? [{ x: w * 0.5, color: "#5CE5D8", idx: 0 }]
         : [
-            { x: w * 0.3, label: "P1 · 모모", color: "#5CE5D8", pillBg: "#D8FAF6", idx: 0 },
-            { x: w * 0.7, label: "P2 · 포포", color: "#FF8A94", pillBg: "#FFE2E5", idx: 1 },
+            { x: eqGap + capW / 2, color: "#5CE5D8", idx: 0 },
+            { x: w - (eqGap + capW / 2), color: "#FF8A94", idx: 1 },
           ];
-
-    const capW = Math.min(220, w * 0.24);
-    const capH = Math.min(420, h * 0.65);
-    const capY = h * 0.56 - capH / 2;
 
     let allOk = true;
     zones.forEach((z) => {
@@ -1314,47 +1347,37 @@ class PangPangApp {
       if (!isOk) allOk = false;
 
       const ctx = this.ctx;
+      const strokeCol = isOk ? "#22FF88" : z.color;
       ctx.save();
       ctx.beginPath();
       ctx.roundRect(z.x - capW / 2, capY, capW, capH, capW / 2);
-      ctx.fillStyle = isOk ? z.color + "20" : "rgba(255,255,255,0.08)";
+      ctx.fillStyle = isOk ? "rgba(34, 255, 136, 0.16)" : "rgba(255,255,255,0.08)";
       ctx.fill();
-      ctx.lineWidth = isOk ? 7 : 4;
+      ctx.lineWidth = isOk ? 8 : 4.5;
       ctx.setLineDash(isOk ? [] : [12, 10]);
-      ctx.strokeStyle = z.color;
-      ctx.shadowColor = z.color;
-      ctx.shadowBlur = isOk ? 20 : 6;
+      ctx.strokeStyle = strokeCol;
+      ctx.shadowColor = strokeCol;
+      ctx.shadowBlur = isOk ? 24 : 6;
       ctx.stroke();
       ctx.restore();
 
-      // Top status badge ("✓ P1 OK!")
+      // Top status badge — shown ONLY when OK! (zero clutter while waiting)
       ctx.save();
-      const badgeW = 136;
-      ctx.fillStyle = isOk ? z.pillBg : "rgba(255,255,255,0.92)";
-      ctx.shadowColor = "rgba(0,0,0,0.12)";
-      ctx.shadowBlur = 10;
-      ctx.beginPath();
-      ctx.roundRect(z.x - badgeW / 2, capY - 22, badgeW, 38, 19);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-
-      ctx.font = "900 17px 'Apple SD Gothic Neo', sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
       if (isOk) {
-        ctx.fillStyle = "#2BB673";
+        const badgeW = 116;
+        ctx.fillStyle = "#22FF88";
+        ctx.shadowColor = "rgba(0,0,0,0.16)";
+        ctx.shadowBlur = 12;
         ctx.beginPath();
-        ctx.arc(z.x - 42, capY - 3, 11, 0, Math.PI * 2);
+        ctx.roundRect(z.x - badgeW / 2, capY - 22, badgeW, 40, 20);
         ctx.fill();
-        ctx.fillStyle = "#FFFFFF";
-        ctx.font = "900 13px sans-serif";
-        ctx.fillText("✓", z.x - 42, capY - 2);
-        ctx.fillStyle = "#273244";
-        ctx.font = "900 16px 'Apple SD Gothic Neo', sans-serif";
-        ctx.fillText(`P${z.idx + 1} OK!`, z.x + 12, capY - 2);
-      } else {
-        ctx.fillStyle = "#273244";
-        ctx.fillText(z.label, z.x, capY - 2);
+        ctx.shadowBlur = 0;
+
+        ctx.font = "900 18px 'Jua', 'Apple SD Gothic Neo', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#064E3B";
+        ctx.fillText("✓ OK!", z.x, capY - 1);
       }
 
       // Bottom 3D mascot head badge (시안 3번 하단 모모/포포 배지)
@@ -1402,6 +1425,65 @@ class PangPangApp {
     const ctx = this.ctx;
     ctx.fillStyle = "#F7F9FC";
     ctx.fillRect(0, 0, w, h);
+  }
+
+  /** QA helper (window.__pangpang.debugWallState) for deterministic visual inspection of Wall Smash states */
+  debugWallState({ players = 1, phase = "prep", waveIndex = 0, prepTimer = 5, rushProgress = 0.72, fit = false, outcome = "pass", combo = 0, score = 40 } = {}) {
+    this.settings.players = players;
+    this.settings.devMode = true;
+    this.selectedGame = "wall";
+    this.paused = false;
+    this.polaroidCuts = [];
+    this.showScreen("ingame");
+    this.engine.reset("wall", this.settings);
+    this.engine.wallIndex = Math.max(0, Math.min((this.engine.wallDeck?.length || 1) - 1, waveIndex));
+    this.engine.wallPhase = phase;
+    this.engine.wallPrepTimer = prepTimer;
+    this.engine.wallRushElapsed = rushProgress * this.engine.wallRushDuration;
+    this.engine.wallScale =
+      phase === "prep"
+        ? 0.38
+        : phase === "rush"
+        ? 0.38 + 0.82 * rushProgress * rushProgress
+        : outcome === "bounce"
+        ? 0.76
+        : 1.05;
+    this.engine.wallAlpha = 1.0;
+    this.engine.wallFitP1 = Boolean(fit);
+    this.engine.wallFitP2 = Boolean(fit);
+    this.engine.wallFitRatio = fit ? 1.0 : 0.45;
+    this.engine.wallOutcome = phase === "result" ? outcome : null;
+    this.engine.wallCombo = combo;
+    this.engine.score = score;
+    this.el.scoreValue.textContent = String(score);
+    // Freeze physics advancement if caller wants a still QA frame; pass `live: true` to animate
+    this.paused = true;
+    if (this.pixi.ready) {
+      this.pixi.renderState(this.engine, [], window.innerWidth, window.innerHeight);
+    }
+    return {
+      wave: this.engine.wallIndex + 1,
+      wallType: this.engine.wallDeck?.[this.engine.wallIndex]?.wallType,
+      phase: this.engine.wallPhase,
+      scale: this.engine.wallScale,
+    };
+  }
+
+  /** QA helper (window.__pangpang.debugWallClearAlbum) to inspect the Wall Smash Polaroid Clear Screen */
+  debugWallClearAlbum({ players = 2, score = 150 } = {}) {
+    this.settings.players = players;
+    this.settings.devMode = true;
+    this.selectedGame = "wall";
+    this.paused = true;
+    this.polaroidCuts = [];
+    this.engine.reset("wall", this.settings);
+    this.engine.score = score;
+    this.el.scoreValue.textContent = String(score);
+    const summary = `벽 뚫기 8개 중 7번 쏙! 통과! ${score}점!`;
+    this.el.clearSummary.textContent = summary;
+    this.renderPolaroidClearAlbum(summary);
+    this.showScreen("clear");
+    return { cuts: this.el.polaroidGrid?.children.length || 0 };
   }
 
   loop(now) {

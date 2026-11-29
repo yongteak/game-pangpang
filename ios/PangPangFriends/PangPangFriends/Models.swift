@@ -19,6 +19,7 @@ enum GameType: String, CaseIterable, Identifiable {
     case jungle
     case mole
     case balance
+    case wall
 
     var id: String { rawValue }
 
@@ -31,6 +32,7 @@ enum GameType: String, CaseIterable, Identifiable {
         case .jungle: return "달려라! 정글 모험"
         case .mole: return "두더지 하이파이브"
         case .balance: return "외나무다리 균형"
+        case .wall: return "벽 뚫기!"
         }
     }
 
@@ -43,6 +45,7 @@ enum GameType: String, CaseIterable, Identifiable {
         case .jungle: return "card_jungle"
         case .mole: return "card_mole"
         case .balance: return "card_balance"
+        case .wall: return "card_wall"
         }
     }
 
@@ -55,6 +58,7 @@ enum GameType: String, CaseIterable, Identifiable {
         case .jungle: return 3
         case .mole: return 2
         case .balance: return 2
+        case .wall: return quietMode ? 2 : 3
         }
     }
 
@@ -64,6 +68,7 @@ enum GameType: String, CaseIterable, Identifiable {
         case .jungle: return "전신 모험"
         case .mole: return "손·발 터치"
         case .balance: return "전신 균형"
+        case .wall: return quietMode ? "전신 포즈" : "전신 벽뚫기"
         default:
             switch intensityLevel(quietMode: quietMode) {
             case 1: return "살살"

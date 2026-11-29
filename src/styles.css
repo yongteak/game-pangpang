@@ -358,9 +358,9 @@ html, body {
 .btn-primary-yellow {
   position: relative;
   overflow: hidden;
-  font-family: "Apple SD Gothic Neo", "Pretendard", sans-serif;
-  border: none;
-  background: linear-gradient(180deg, #FFE24A 0%, #FFC20A 60%, #F5AF00 100%);
+  font-family: "Jua", "Apple SD Gothic Neo", "Pretendard", sans-serif;
+  border: 2.5px solid rgba(255, 255, 255, 0.78);
+  background: linear-gradient(180deg, #FFD22E 0%, #FFAE00 52%, #E88700 100%);
   color: #FFFFFF;
   font-size: clamp(20px, 2.3vw, 24px);
   font-weight: 900;
@@ -371,10 +371,10 @@ html, body {
   border-radius: 999px;
   cursor: pointer;
   box-shadow:
-    0 8px 20px rgba(242, 173, 0, 0.34),
-    0 3px 0 #E59D00,
-    inset 0 2px 3px rgba(255, 255, 255, 0.6);
-  text-shadow: 0 1px 2px rgba(185, 110, 0, 0.32);
+    0 8px 20px rgba(232, 135, 0, 0.40),
+    0 3px 0 #B86500,
+    inset 0 2px 3px rgba(255, 255, 255, 0.55);
+  text-shadow: 0 2px 0 #9E4B00, 0 0 6px rgba(158, 75, 0, 0.32);
   display: inline-flex;
   align-items: center;
   gap: 9px;
@@ -386,26 +386,31 @@ html, body {
 .btn-primary-yellow:hover {
   transform: translateY(-2px);
   box-shadow:
-    0 11px 24px rgba(242, 173, 0, 0.4),
-    0 4px 0 #E59D00,
-    inset 0 2px 3px rgba(255, 255, 255, 0.7);
+    0 11px 24px rgba(242, 173, 0, 0.42),
+    0 4px 0 #D98600,
+    inset 0 2px 3px rgba(255, 255, 255, 0.75);
 }
 .btn-primary-yellow:active {
   transform: translateY(2px);
   box-shadow:
     0 4px 12px rgba(242, 173, 0, 0.3),
-    0 1px 0 #E59D00;
+    0 1px 0 #D98600;
 }
 .btn-secondary-mint {
   font-family: "Jua", "Apple SD Gothic Neo", sans-serif;
-  border: 3px solid rgba(255, 255, 255, 0.65);
-  background: linear-gradient(180deg, #74EAE0 0%, #3FC8BD 100%);
-  color: #fff;
+  border: 2.5px solid rgba(255, 255, 255, 0.78);
+  background: linear-gradient(180deg, #3CD8CA 0%, #139E92 100%);
+  color: #FFFFFF;
+  text-shadow: 0 2px 0 rgba(9, 78, 72, 0.55);
   font-size: clamp(20px, 2.4vw, 24px);
   padding: 10px 34px;
   border-radius: 999px;
   cursor: pointer;
-  box-shadow: 0 6px 0 #269E95, 0 12px 20px rgba(63, 200, 189, 0.32);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 6px 0 #0D7A70, 0 12px 20px rgba(19, 158, 146, 0.34);
   transition: transform 0.12s ease;
 }
 .btn-secondary-mint:active { transform: translateY(4px); }
@@ -748,6 +753,7 @@ html, body {
   border-radius: 999px;
   font-size: 14px;
   font-weight: 800;
+  white-space: nowrap;
   background: #FFF4E5;
   color: #C85A17;
 }
@@ -762,10 +768,12 @@ html, body {
 .flame-ic {
   width: 16px;
   height: 16px;
-  fill: #FF7A1A;
+  object-fit: contain;
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.18));
 }
-.level-1 .flame-ic { fill: #44C27D; }
-.level-3 .flame-ic { fill: #FF4D5A; }
 
 .select-tip {
   text-align: center;
@@ -855,12 +863,12 @@ html, body {
   left: 50%;
   top: 52%;
   transform: translate(-50%, -50%);
-  width: 144px;
-  height: 144px;
+  width: clamp(168px, 26vh, 230px);
+  height: clamp(168px, 26vh, 230px);
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 232, 120, 0.25), rgba(255, 196, 0, 0.08));
-  border: 11px solid #FFD43B;
-  box-shadow: 0 0 40px rgba(255, 212, 59, 0.78), inset 0 0 22px rgba(255, 255, 255, 0.45);
+  background: radial-gradient(circle, rgba(255, 232, 120, 0.34), rgba(255, 196, 0, 0.10));
+  border: 14px solid #FFD43B;
+  box-shadow: 0 0 54px rgba(255, 212, 59, 0.85), inset 0 0 28px rgba(255, 255, 255, 0.52);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -868,10 +876,10 @@ html, body {
 }
 #countdown-num {
   font-family: "Jua", "Apple SD Gothic Neo", sans-serif;
-  font-size: 84px;
+  font-size: clamp(98px, 16vh, 138px);
   color: #FFE45E;
-  -webkit-text-stroke: 3px #D98600;
-  text-shadow: 0 6px 16px rgba(160, 88, 0, 0.55);
+  -webkit-text-stroke: 4px #C26B00;
+  text-shadow: 0 8px 20px rgba(160, 88, 0, 0.62);
 }
 .camera-status-pill {
   position: absolute;
@@ -1296,8 +1304,18 @@ html, body {
   line-height: 1.15;
 }
 
-/* Compact mobile landscape (e.g. 852x393) Polaroid Clear Album fit — zero clipping or button overlap! */
+/* Compact mobile landscape (e.g. 852x393) Polaroid Clear Album + Stage Select badge fit — zero clipping or wrap! */
 @media (max-height: 480px) {
+  .intensity-pill {
+    gap: 4px;
+    padding: 3px 9px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .flame-ic {
+    width: 13px;
+    height: 13px;
+  }
   .screen-clear.has-polaroids {
     padding: 8px 16px 8px;
     justify-content: space-between;
@@ -1574,4 +1592,63 @@ html, body {
   width: 72px;
   margin-left: -14px;
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.16));
+}
+
+/* ============================================================================
+ * Custom 3D Clay Nintendo/Wii Game UI Icons (Zero OS System Emojis!)
+ * ============================================================================ */
+.ui-ic {
+  width: 1.24em;
+  height: 1.24em;
+  object-fit: contain;
+  vertical-align: -0.22em;
+  display: inline-block;
+  flex-shrink: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.22));
+}
+.ui-ic-pause {
+  width: 24px;
+  height: 24px;
+  vertical-align: middle;
+}
+.ui-ic-score {
+  width: 26px;
+  height: 26px;
+  vertical-align: middle;
+}
+.ui-ic-star {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 8px rgba(245, 158, 11, 0.45));
+}
+.ui-ic-star-sm {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 6px rgba(245, 158, 11, 0.45));
+}
+.ui-ic-cam {
+  width: 30px;
+  height: 30px;
+  vertical-align: middle;
+}
+.s-ic-img {
+  width: 26px;
+  height: 26px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+.ui-ic-hand {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.35));
+}
+.ui-ic-gamepad {
+  width: 1.72em;
+  height: 1.56em;
+  margin: -0.22em -0.08em;
+  vertical-align: middle;
 }

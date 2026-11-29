@@ -147,6 +147,23 @@
 		71D2E55215685BF6CF927D77 /* rig_popo_arm_r.png in Resources */ = {isa = PBXBuildFile; fileRef = 5407BBB2B48207C66B25EDD4 /* rig_popo_arm_r.png */; };
 		A27B6AD151F0E8E2EB2778FA /* rig_popo_leg_l.png in Resources */ = {isa = PBXBuildFile; fileRef = 85D25B6816D7C6F47EFF9F2B /* rig_popo_leg_l.png */; };
 		3D88BC7D666E279F550DF149 /* rig_popo_leg_r.png in Resources */ = {isa = PBXBuildFile; fileRef = DED72F679424D3120FDB7B1C /* rig_popo_leg_r.png */; };
+		C8D4E2F1A9304B7E815C2D6A /* card_wall.png in Resources */ = {isa = PBXBuildFile; fileRef = 7F3A9B2C5D184E6A902B4C8D /* card_wall.png */; };
+		3FCA949E73974F7DB2B0BB48 /* ui_star.png in Resources */ = {isa = PBXBuildFile; fileRef = 3D994714201F49A4B39AC82B /* ui_star.png */; };
+		C16B6D528F8C4924BB31F56C /* ui_fire.png in Resources */ = {isa = PBXBuildFile; fileRef = 0048F22949AD46CEA4497D54 /* ui_fire.png */; };
+		F72682E5DF8847398DE4F1DA /* ui_sparkle.png in Resources */ = {isa = PBXBuildFile; fileRef = AC62D2CCED474613ADA775FB /* ui_sparkle.png */; };
+		4DA01DE9918A438BA76FC7BC /* ui_hand.png in Resources */ = {isa = PBXBuildFile; fileRef = A5B481987B754BADA37D49D2 /* ui_hand.png */; };
+		1FAF44354DB44F508307E7D2 /* ui_timer.png in Resources */ = {isa = PBXBuildFile; fileRef = D6680F20B0CB49FAB0DCC4F8 /* ui_timer.png */; };
+		AE2F664526544068AEE25E24 /* ui_camera.png in Resources */ = {isa = PBXBuildFile; fileRef = 8313CD78C2F74D258DD53E15 /* ui_camera.png */; };
+		BDC001AC98BE4489A705B796 /* ui_replay.png in Resources */ = {isa = PBXBuildFile; fileRef = 5001E52106FF4812BBF6AD18 /* ui_replay.png */; };
+		96B09250139942EB84AA8A21 /* ui_gamepad.png in Resources */ = {isa = PBXBuildFile; fileRef = 15BF8A6A16B8403B97FC2B03 /* ui_gamepad.png */; };
+		87B50277B34C468C9D18F598 /* ui_gear.png in Resources */ = {isa = PBXBuildFile; fileRef = A7F3D585E6CB482094BA68FB /* ui_gear.png */; };
+		7AF43CCA426F41A3BA7894B9 /* ui_tv.png in Resources */ = {isa = PBXBuildFile; fileRef = F3F5FD0896564CB8A39021D0 /* ui_tv.png */; };
+		8849DD7FEA934B44937BC5DF /* ui_pause.png in Resources */ = {isa = PBXBuildFile; fileRef = 299CD872A35842D0B24F4FAD /* ui_pause.png */; };
+		FF4F72F133824CCCAF509377 /* ui_play.png in Resources */ = {isa = PBXBuildFile; fileRef = F1BA607E062C4674AC9EE242 /* ui_play.png */; };
+		76F8AAB1970B455B9DF2C946 /* ui_leaf.png in Resources */ = {isa = PBXBuildFile; fileRef = DB629081857F42A7B6B03693 /* ui_leaf.png */; };
+		184ED0D9AE6E43F1B23308B2 /* ui_speaker.png in Resources */ = {isa = PBXBuildFile; fileRef = 14CB4DC670824BC18959D216 /* ui_speaker.png */; };
+		E4D7FE095BA54EE5B167BFC3 /* ui_heart.png in Resources */ = {isa = PBXBuildFile; fileRef = 2ECBEA1900EA4ECF871F8D33 /* ui_heart.png */; };
+		C2D5C9D4EDE54C5194966675 /* ui_rainbow.png in Resources */ = {isa = PBXBuildFile; fileRef = ABBE41E0EE2C49D3B2B75EB2 /* ui_rainbow.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -292,6 +309,23 @@
 		5407BBB2B48207C66B25EDD4 /* rig_popo_arm_r.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = rig_popo_arm_r.png; sourceTree = "<group>"; };
 		85D25B6816D7C6F47EFF9F2B /* rig_popo_leg_l.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = rig_popo_leg_l.png; sourceTree = "<group>"; };
 		DED72F679424D3120FDB7B1C /* rig_popo_leg_r.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = rig_popo_leg_r.png; sourceTree = "<group>"; };
+		7F3A9B2C5D184E6A902B4C8D /* card_wall.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = card_wall.png; sourceTree = "<group>"; };
+		3D994714201F49A4B39AC82B /* ui_star.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ui_star.png; sourceTree = "<group>"; };
+		0048F22949AD46CEA4497D54 /* ui_fire.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ui_fire.png; sourceTree = "<group>"; };
+		AC62D2CCED474613ADA775FB /* ui_sparkle.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ui_sparkle.png; sourceTree = "<group>"; };
+		A5B481987B754BADA37D49D2 /* ui_hand.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ui_hand.png; sourceTree = "<group>"; };
+		D6680F20B0CB49FAB0DCC4F8 /* ui_timer.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ui_timer.png; sourceTree = "<group>"; };
+		8313CD78C2F74D258DD53E15 /* ui_camera.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ui_camera.png; sourceTree = "<group>"; };
+		5001E52106FF4812BBF6AD18 /* ui_replay.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ui_replay.png; sourceTree = "<group>"; };
+		15BF8A6A16B8403B97FC2B03 /* ui_gamepad.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ui_gamepad.png; sourceTree = "<group>"; };
+		A7F3D585E6CB482094BA68FB /* ui_gear.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ui_gear.png; sourceTree = "<group>"; };
+		F3F5FD0896564CB8A39021D0 /* ui_tv.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ui_tv.png; sourceTree = "<group>"; };
+		299CD872A35842D0B24F4FAD /* ui_pause.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ui_pause.png; sourceTree = "<group>"; };
+		F1BA607E062C4674AC9EE242 /* ui_play.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ui_play.png; sourceTree = "<group>"; };
+		DB629081857F42A7B6B03693 /* ui_leaf.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ui_leaf.png; sourceTree = "<group>"; };
+		14CB4DC670824BC18959D216 /* ui_speaker.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ui_speaker.png; sourceTree = "<group>"; };
+		2ECBEA1900EA4ECF871F8D33 /* ui_heart.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ui_heart.png; sourceTree = "<group>"; };
+		ABBE41E0EE2C49D3B2B75EB2 /* ui_rainbow.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ui_rainbow.png; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -370,6 +404,23 @@
 				99A74A0F2D9BF91F3AA4C2C1 /* card_jungle.jpg */,
 				F5B6090C34BB77800BECBB87 /* card_mole.jpg */,
 				B13AB28A847E57C47328F012 /* card_balance.jpg */,
+				7F3A9B2C5D184E6A902B4C8D /* card_wall.png */,
+				ABBE41E0EE2C49D3B2B75EB2 /* ui_rainbow.png */,
+				2ECBEA1900EA4ECF871F8D33 /* ui_heart.png */,
+				14CB4DC670824BC18959D216 /* ui_speaker.png */,
+				DB629081857F42A7B6B03693 /* ui_leaf.png */,
+				F1BA607E062C4674AC9EE242 /* ui_play.png */,
+				299CD872A35842D0B24F4FAD /* ui_pause.png */,
+				F3F5FD0896564CB8A39021D0 /* ui_tv.png */,
+				A7F3D585E6CB482094BA68FB /* ui_gear.png */,
+				15BF8A6A16B8403B97FC2B03 /* ui_gamepad.png */,
+				5001E52106FF4812BBF6AD18 /* ui_replay.png */,
+				8313CD78C2F74D258DD53E15 /* ui_camera.png */,
+				D6680F20B0CB49FAB0DCC4F8 /* ui_timer.png */,
+				A5B481987B754BADA37D49D2 /* ui_hand.png */,
+				AC62D2CCED474613ADA775FB /* ui_sparkle.png */,
+				0048F22949AD46CEA4497D54 /* ui_fire.png */,
+				3D994714201F49A4B39AC82B /* ui_star.png */,
 				D2DA55172321D8FCD8F82EFA /* jungle_vine.png */,
 				F7BB24E1BC37EC41040704E2 /* momo_squat.png */,
 				403332C52E440D52ED5821D0 /* star_3d.png */,
@@ -545,6 +596,23 @@
 				EF0C56347CA9DDB6F74DFF03 /* card_jungle.jpg in Resources */,
 				74EA04ACF9ECFACD639F2610 /* card_mole.jpg in Resources */,
 				9C1A2AB242549FD7A776D28C /* card_balance.jpg in Resources */,
+				C8D4E2F1A9304B7E815C2D6A /* card_wall.png in Resources */,
+				C2D5C9D4EDE54C5194966675 /* ui_rainbow.png in Resources */,
+				E4D7FE095BA54EE5B167BFC3 /* ui_heart.png in Resources */,
+				184ED0D9AE6E43F1B23308B2 /* ui_speaker.png in Resources */,
+				76F8AAB1970B455B9DF2C946 /* ui_leaf.png in Resources */,
+				FF4F72F133824CCCAF509377 /* ui_play.png in Resources */,
+				8849DD7FEA934B44937BC5DF /* ui_pause.png in Resources */,
+				7AF43CCA426F41A3BA7894B9 /* ui_tv.png in Resources */,
+				87B50277B34C468C9D18F598 /* ui_gear.png in Resources */,
+				96B09250139942EB84AA8A21 /* ui_gamepad.png in Resources */,
+				BDC001AC98BE4489A705B796 /* ui_replay.png in Resources */,
+				AE2F664526544068AEE25E24 /* ui_camera.png in Resources */,
+				1FAF44354DB44F508307E7D2 /* ui_timer.png in Resources */,
+				4DA01DE9918A438BA76FC7BC /* ui_hand.png in Resources */,
+				F72682E5DF8847398DE4F1DA /* ui_sparkle.png in Resources */,
+				C16B6D528F8C4924BB31F56C /* ui_fire.png in Resources */,
+				3FCA949E73974F7DB2B0BB48 /* ui_star.png in Resources */,
 				6B0CDADFE9C3DC0768FB490D /* jungle_vine.png in Resources */,
 				94DDF0DF4D33E03347B32BDF /* momo_squat.png in Resources */,
 				0A1A2A8D5BDDC2C405FFAB52 /* star_3d.png in Resources */,

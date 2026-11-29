@@ -6,6 +6,7 @@
  */
 
 import { DancePuppetRig, RIG_ASSET_MAP } from "./danceRig.js";
+import { applyWallPoseToRig, bakeOpenBottomWallCanvas } from "./wallPoses.js";
 
 const PIXI_CDN = "https://cdn.jsdelivr.net/npm/pixi.js@8.6.6/dist/pixi.min.mjs";
 
@@ -123,6 +124,8 @@ export class PixiGameRenderer {
     this.trailGfx = null;
     this.fxGfx = null;
     this.spriteLayer = null;
+    this.wallLayer = null;
+    this.wallTexCache = { key: null, tex: null, wallRect: null, cutoutTops: [] };
     this.badgeSpriteLayer = null;
     this.textLayer = null;
     this.spritePool = new Map();
@@ -185,7 +188,8 @@ export class PixiGameRenderer {
 
       this.root = new PIXI.Container();
       this.splatGfx = new PIXI.Graphics();
-      this.skeletonGfx = new PIXI.Graphics(); // Normal-blend organic Nintendo body silhouette
+      this.wallLayer = new PIXI.Container(); // Pre-baked 3D Open-Bottom Foam Wall layer (behind skeleton & hint cards!)
+      this.skeletonGfx = new PIXI.Graphics(); // Normal-blend organic Nintendo body silhouette + hint card cream backdrops
       this.trailGfx = new PIXI.Graphics();
       this.trailGfx.blendMode = "add";
 
@@ -201,6 +205,7 @@ export class PixiGameRenderer {
 
       this.root.addChild(
         this.splatGfx,
+        this.wallLayer,
         this.skeletonGfx,
         this.trailGfx,
         this.spriteLayer,
@@ -1174,114 +1179,6 @@ export class PixiGameRenderer {
           return;
         }
 
-        // --- PHASE 3: APPROACHING SILHOUETTE WALL BONUS ROUND (Round 5 — Clean Top-Center Banner Swap!) ---
-        if (cur.isWall) {
-          const wScale = state.wallScale || 0.22;
-          const stage = state.wallStage || 1;
-          const wallCx = w * 0.5;
-          const wallCy = h * 0.55;
-
-          // 1) Glowing perspective floor rails converging toward center
-          const railCols = [0xffe066, 0x5cefe2, 0x5cefe2, 0xffe066];
-          const railBottomX = [w * 0.14, w * 0.34, w * 0.66, w * 0.86];
-          const railTopX = [w * 0.36, w * 0.45, w * 0.55, w * 0.64];
-          for (let r = 0; r < 4; r++) {
-            this.fxGfx
-              .moveTo(railBottomX[r], h + 10)
-              .lineTo(railTopX[r], h * 0.66)
-              .stroke({ color: matched ? 0x22ff88 : railCols[r], width: r === 1 || r === 2 ? 7 : 5, alpha: 0.62, cap: "round" });
-          }
-
-          // 2) Approaching Wall Sprite (fx_wall_frame.png) with perspective scale s(t) = 0.22 + 0.98 * t^2.2
-          const wallW = w * 0.86 * wScale;
-          const wallH = h * 0.72 * wScale;
-          const wsp = this.getSprite("wall_frame_main", "fx_wall_frame");
-          if (wsp) {
-            activeSprites.add("wall_frame_main");
-            wsp.x = wallCx;
-            wsp.y = wallCy;
-            wsp.rotation = 0;
-            wsp.tint = matched ? 0xd9ffe8 : 0xffffff;
-            wsp.alpha = Math.min(0.96, 0.45 + wScale * 0.55);
-            const sx = wallW / Math.max(1, wsp.texture.width);
-            const sy = wallH / Math.max(1, wsp.texture.height);
-            wsp.scale.set(sx, sy);
-          } else {
-            // Graceful puffy pastel rainbow foam wall fallback
-            const wx = wallCx - wallW * 0.5;
-            const wy = wallCy - wallH * 0.5;
-            this.uiGfx
-              .roundRect(wx, wy, wallW, wallH, Math.max(16, 44 * wScale))
-              .stroke({ color: 0x93c5fd, width: Math.max(10, 34 * wScale), alpha: 0.85 });
-            this.uiGfx
-              .roundRect(wx + 8 * wScale, wy + 8 * wScale, wallW - 16 * wScale, wallH - 16 * wScale, Math.max(12, 36 * wScale))
-              .stroke({ color: 0xf9a8d4, width: Math.max(4, 10 * wScale), alpha: 0.75 });
-          }
-
-          // 3) Glowing Neon Cutout Rim + Orbiting Golden Stars
-          const cutR = Math.min(wallW, wallH) * 0.36;
-          const rimCol = matched ? 0x22ff88 : 0x38bdf8;
-          this.fxGfx.circle(wallCx, wallCy, cutR).stroke({ color: rimCol, width: Math.max(6, 18 * wScale), alpha: matched ? 0.85 : 0.48 });
-          this.uiGfx.circle(wallCx, wallCy, cutR).stroke({ color: matched ? 0x86efac : 0xbae6fd, width: Math.max(3, 6 * wScale), alpha: 0.92 });
-
-          for (let k = 0; k < 6; k++) {
-            const ang = t * 1.4 + (k * Math.PI * 2) / 6;
-            const sx = wallCx + Math.cos(ang) * cutR * 1.04;
-            const sy = wallCy + Math.sin(ang) * cutR * 0.96;
-            this.drawStar3D(this.uiGfx, sx, sy, Math.max(8, 18 * wScale), Math.max(4, 8 * wScale), 0xffd43b, 0x1e3a5f, Math.max(1.5, 3 * wScale));
-          }
-
-          // 4) Top-center glossy sky-blue 4-layer pill + 5-Stage Progress Bar!
-          const pillW = Math.min(440, Math.max(240, w - (isCompact ? 260 : 320)));
-          const pillH = isCompact ? 42 : 52;
-          const pillX = w * 0.5 - pillW * 0.5;
-          const pillY = isCompact ? 16 : 22;
-          drawGlossyPill(pillX, pillY, pillW, pillH, 0x38bdf8, 0xffffff, isCompact ? 3.2 : 4);
-          const wTitleTx = this.getText("wall_title", cur.title, "#0369a1");
-          activeTexts.add("wall_title");
-          wTitleTx.text = cur.title;
-          wTitleTx.x = w * 0.5;
-          wTitleTx.y = pillY + pillH * 0.5;
-          wTitleTx.alpha = 1;
-          wTitleTx.scale.set(isCompact ? 0.58 : 0.74);
-
-          // 5-Stage Segmented Progress Bar right under pill
-          const segCount = 5;
-          const segW = isCompact ? 36 : 46;
-          const segH = isCompact ? 14 : 18;
-          const segGap = 6;
-          const totalSegW = segCount * segW + (segCount - 1) * segGap;
-          const segStartX = w * 0.5 - totalSegW * 0.5;
-          const segY = pillY + pillH + (isCompact ? 8 : 12);
-          this.uiGfx
-            .roundRect(segStartX - 8, segY - 4, totalSegW + 16, segH + 8, 12)
-            .fill({ color: 0x1e3a5f, alpha: 0.78 })
-            .stroke({ color: 0xffffff, width: 2.5 });
-          for (let s = 0; s < segCount; s++) {
-            const filled = s < stage;
-            const sx = segStartX + s * (segW + segGap);
-            const segCol = filled ? (s >= 3 ? 0x22ff88 : 0x67e8f9) : 0x334155;
-            this.uiGfx.roundRect(sx, segY, segW, segH, 6).fill({ color: segCol, alpha: filled ? 1 : 0.65 });
-          }
-
-          // 5) Bottom-Left Warm Cream Circular Pose Badge showing target pose!
-          const badgeRad = isCompact ? 30 : Math.min(54, Math.min(w, h) * 0.082);
-          this.drawPostureBadge(
-            "wall_pose",
-            isCompact ? 64 : Math.max(92, w * 0.095),
-            isCompact ? h - 78 : h - Math.max(98, h * 0.155),
-            badgeRad,
-            cur.wallPoseId || cur.id,
-            cur.shortCue || cur.name,
-            Math.min(1, wScale / 1.1),
-            true,
-            activeSprites,
-            activeTexts,
-            { pulse: matched ? 1.0 + 0.05 * Math.sin(t * 10) : 1.0 }
-          );
-          return;
-        }
-
         // --- PHASE 1: CENTER-HERO ANIMAL POSE LAYOUT (De-Cluttered Right Side + Compact Top-Center Header!) ---
         // 1) Top-Left: Circular Pie Countdown Timer cleanly aligned next to DOM Pause button (x: 28..80)
         const pieR = isCompact ? 15 : 24;
@@ -2037,6 +1934,8 @@ export class PixiGameRenderer {
           { pulse: flProg > 0.05 ? 1.0 + 0.04 * Math.sin(t * 9) : 1.0 }
         );
       }
+    } else if (state.gameId === "wall") {
+      this.renderWallSmash(state, players, w, h, renderDt, activeSprites, activeRigs, activeTexts);
     }
 
     // 4) Sliced 3D Fruit Halves spinning apart!
@@ -2130,6 +2029,541 @@ export class PixiGameRenderer {
         tx.destroy();
         this.textPool.delete(k);
       }
+    }
+  }
+
+  /**
+   * Standalone 8th Game "벽 뚫기!" (Wall Smash / Hole in the Wall) — 1:1 Mockup Visual Renderer:
+   *  - 3D Perspective Glowing Studio Runway + directional chevrons
+   *  - True Open-Bottom Floor-Cutout 3D Puffy Foam Wall (1P single, 2P Dual Mint/Coral, Relay, Finale Co-op Arch)
+   *  - Step 1 (5s Prep & Golden Countdown) -> Step 2 (Wall Rush + Speed Lines) -> Step 3 (Zoom-Past Pass / Rubber Bounce)
+   *  - Bottom-Left P1 Momo & Bottom-Right P2 Popo Live 6-Part DancePuppetRig Hint Cards (all 52 poses!)
+   */
+  renderWallSmash(state, players, w, h, renderDt, activeSprites, activeRigs, activeTexts) {
+    const deck = state.wallDeck || [];
+    const idx = Math.min(deck.length - 1, Math.max(0, state.wallIndex || 0));
+    const cur = deck[idx];
+    if (!cur) return;
+
+    const t = state.elapsed || 0;
+    const isCompact = h < 500 || w < 900;
+    const is2P = state.settings?.players === 2;
+    const isDual = cur.wallType === "dual";
+    const isCoop = cur.wallType === "coop";
+    const isRelay = cur.wallType === "relay";
+    const phase = state.wallPhase || "prep";
+    const wScale = state.wallScale || 0.38;
+    const wAlpha = state.wallAlpha !== undefined ? state.wallAlpha : 1.0;
+    const bounceX = state.wallBounceOffset || 0;
+    const fitP1 = Boolean(state.wallFitP1);
+    const fitP2 = Boolean(state.wallFitP2);
+    const anyFit = isDual ? (fitP1 && fitP2) : isRelay ? (cur.relayPlayer === 0 ? fitP1 : fitP2) : fitP1;
+    const fitRatio = Math.max(0, Math.min(1, state.wallFitRatio || 0));
+    const combo = state.wallCombo || 0;
+
+    // 4-Layer Glossy Pill Helper
+    const drawGlossyPill = (x, y, pw, ph, fillHex, strokeHex = 0xffffff, strokeW = 3.5) => {
+      const r = ph * 0.5;
+      this.uiGfx.roundRect(x, y + 4, pw, ph, r).fill({ color: 0x0f172a, alpha: 0.24 });
+      this.uiGfx.roundRect(x, y, pw, ph, r).fill({ color: fillHex, alpha: 0.98 });
+      this.uiGfx.roundRect(x + 8, y + 3, Math.max(12, pw - 16), ph * 0.36, r * 0.5).fill({ color: 0xffffff, alpha: 0.34 });
+      this.uiGfx.roundRect(x, y, pw, ph, r).stroke({ color: strokeHex, width: strokeW, alpha: 0.96 });
+    };
+
+    // 0) Live organic player silhouette on skeletonGfx (visible cleanly through the open-bottom cutout!)
+    this.drawLiveSkeleton(players, w, h, anyFit, renderDt, false, Boolean(cur.isFever || combo >= 3), t);
+
+    // 1) Center-Anchored Full-Viewport Perspective Geometry!
+    // Wall starts centered slightly below top HUD (y = 0.55H, scale = 0.44x full-cover),
+    // rushes smoothly toward EXACT screen center (0.50W, 0.50H) filling 100%+ of the viewport at impact!
+    const rushNorm = Math.max(0, Math.min(1.0, (wScale - 0.38) / 0.82));
+    const passMult = wScale > 1.20 ? (wScale / 1.20) : 1.0;
+
+    // 3) Pre-Bake 3D Puffy Open-Bottom Foam Wall Texture (cached once per wave+fit -> 60fps 1 draw call!)
+    let bakedEntry = null;
+    if (wAlpha > 0.02) {
+      const cacheKey = `${cur.wave}|${cur.wallType}|${cur.poseP1?.id || ""}|${cur.poseP2?.id || ""}|${cur.poseActive?.id || ""}|${fitP1 ? 1 : 0}|${fitP2 ? 1 : 0}`;
+      if (this.wallTexCache.key !== cacheKey) {
+        if (this.wallTexCache.tex) {
+          this.wallTexCache.tex.destroy(true);
+        }
+        const baked = bakeOpenBottomWallCanvas(cur, fitP1, fitP2);
+        const tex = this.PIXI.Texture.from(baked.canvas);
+        this.wallTexCache = {
+          key: cacheKey,
+          tex,
+          wallRect: baked.wallRect,
+          cutoutTops: baked.cutoutTops,
+        };
+      }
+      bakedEntry = this.wallTexCache;
+    }
+
+    const rectW = bakedEntry?.wallRect?.w || (isDual ? 1228 : 908);
+    const rectH = bakedEntry?.wallRect?.h || (isDual ? 488 : 528);
+    // Uniform aspect-preserving cover scale so at impact (rushNorm = 1.0) the wall fills 100% of W & H without stretching!
+    const coverScale = Math.max((w * 1.06) / Math.max(1, rectW), (h * 1.06) / Math.max(1, rectH));
+    const startFactor = isDual ? 0.48 : 0.44;
+    const activeFactor = (startFactor + (1.0 - startFactor) * rushNorm) * passMult;
+    const renderScale = coverScale * activeFactor;
+    const wallW = rectW * renderScale;
+    const wallH = rectH * renderScale;
+    const wallCenterX = w * 0.5 + bounceX;
+    const prepCenterY = isCompact ? h * 0.56 : h * 0.55;
+    const wallCenterY = prepCenterY + (h * 0.50 - prepCenterY) * rushNorm;
+    const wallLeft = wallCenterX - wallW * 0.5;
+    const wallTop = wallCenterY - wallH * 0.5;
+    const wallBottom = wallCenterY + wallH * 0.5;
+    const visualScale = activeFactor;
+
+    // 2) 3D Perspective Glowing Studio Runway along the bottom floor!
+    const runwayTopY = Math.min(isCompact ? h * 0.78 : h * 0.75, wallBottom);
+    if (isDual) {
+      // 2P Dual Mode: Left Mint P1 lane + Right Coral P2 lane (Mockup 3!)
+      const lanes = [
+        { topL: w * 0.16, topR: w * 0.44, botL: w * 0.06, botR: w * 0.43, col: fitP1 ? 0x22ff88 : 0x5cefe2 },
+        { topL: w * 0.56, topR: w * 0.84, botL: w * 0.57, botR: w * 0.94, col: fitP2 ? 0x22ff88 : 0xff7d89 },
+      ];
+      lanes.forEach((ln) => {
+        this.splatGfx
+          .poly([ln.topL, runwayTopY, ln.topR, runwayTopY, ln.botR, h + 4, ln.botL, h + 4])
+          .fill({ color: ln.col, alpha: 0.14 });
+        this.splatGfx
+          .moveTo(ln.topL, runwayTopY).lineTo(ln.botL, h + 4)
+          .stroke({ color: ln.col, width: isCompact ? 4.5 : 7, alpha: 0.92, cap: "round" });
+        this.splatGfx
+          .moveTo(ln.topR, runwayTopY).lineTo(ln.botR, h + 4)
+          .stroke({ color: ln.col, width: isCompact ? 4.5 : 7, alpha: 0.92, cap: "round" });
+        this.fxGfx
+          .moveTo(ln.topL, runwayTopY).lineTo(ln.botL, h + 4)
+          .stroke({ color: ln.col, width: isCompact ? 10 : 16, alpha: 0.34, cap: "round" });
+        this.fxGfx
+          .moveTo(ln.topR, runwayTopY).lineTo(ln.botR, h + 4)
+          .stroke({ color: ln.col, width: isCompact ? 10 : 16, alpha: 0.34, cap: "round" });
+      });
+    } else {
+      // 1P / Relay / Co-op: Center Glowing Pastel Studio Runway + Chevrons (Mockup 1 & 2!)
+      const topHalf = wallW * 0.44;
+      const botHalf = Math.min(w * 0.42, w * 0.34);
+      const railCol = anyFit ? 0x22ff88 : phase === "rush" ? 0xfde047 : 0x7dd3fc;
+      this.splatGfx
+        .poly([w * 0.5 - topHalf, runwayTopY, w * 0.5 + topHalf, runwayTopY, w * 0.5 + botHalf, h + 4, w * 0.5 - botHalf, h + 4])
+        .fill({ color: anyFit ? 0x22ff88 : 0xbae6fd, alpha: 0.20 });
+      // Outer glowing rails
+      this.splatGfx
+        .moveTo(w * 0.5 - topHalf, runwayTopY).lineTo(w * 0.5 - botHalf, h + 4)
+        .stroke({ color: 0xffffff, width: isCompact ? 6 : 10, alpha: 0.92 });
+      this.splatGfx
+        .moveTo(w * 0.5 + topHalf, runwayTopY).lineTo(w * 0.5 + botHalf, h + 4)
+        .stroke({ color: 0xffffff, width: isCompact ? 6 : 10, alpha: 0.92 });
+      this.fxGfx
+        .moveTo(w * 0.5 - topHalf, runwayTopY).lineTo(w * 0.5 - botHalf, h + 4)
+        .stroke({ color: railCol, width: isCompact ? 12 : 18, alpha: 0.46 });
+      this.fxGfx
+        .moveTo(w * 0.5 + topHalf, runwayTopY).lineTo(w * 0.5 + botHalf, h + 4)
+        .stroke({ color: railCol, width: isCompact ? 12 : 18, alpha: 0.46 });
+
+      // Animated forward floor chevrons (>>>)
+      const chevCount = 4;
+      for (let c = 0; c < chevCount; c++) {
+        const prog = ((t * (phase === "rush" ? 2.4 : 0.7) + c / chevCount) % 1);
+        const cy = runwayTopY + (h - runwayTopY) * prog;
+        const cw = (topHalf + (botHalf - topHalf) * prog) * 0.46;
+        const ch = (isCompact ? 10 : 16) * (0.5 + 0.7 * prog);
+        this.splatGfx
+          .moveTo(w * 0.5 - cw, cy - ch)
+          .lineTo(w * 0.5, cy + ch * 0.4)
+          .lineTo(w * 0.5 + cw, cy - ch)
+          .stroke({ color: 0xffffff, width: isCompact ? 3 : 5, alpha: 0.65 * (1 - Math.abs(prog - 0.5) * 1.4), cap: "round", join: "round" });
+      }
+    }
+
+    // 3) Render Pre-Baked 3D Puffy Open-Bottom Foam Wall Sprite (centered on screen, 100% full-viewport at impact!)
+    if (wAlpha > 0.02 && bakedEntry) {
+      // Floor contact shadow under left & right wall bases while wall is still inside viewport
+      if (wallBottom < h + 18) {
+        this.splatGfx
+          .ellipse(wallLeft + wallW * 0.14, wallBottom + 5, wallW * 0.16, Math.max(6, 12 * visualScale))
+          .fill({ color: 0x0f172a, alpha: 0.22 * wAlpha });
+        this.splatGfx
+          .ellipse(wallLeft + wallW * 0.86, wallBottom + 5, wallW * 0.16, Math.max(6, 12 * visualScale))
+          .fill({ color: 0x0f172a, alpha: 0.22 * wAlpha });
+      }
+
+      const { tex, wallRect, cutoutTops } = bakedEntry;
+      if (tex && wallRect) {
+        let wsp = this.spritePool.get("wall_baked_main");
+        if (!wsp) {
+          wsp = new this.PIXI.Sprite(tex);
+          wsp.anchor.set(0.5);
+          this.wallLayer.addChild(wsp);
+          this.spritePool.set("wall_baked_main", wsp);
+        } else {
+          if (wsp.texture !== tex) wsp.texture = tex;
+          if (wsp.parent !== this.wallLayer) {
+            wsp.parent?.removeChild(wsp);
+            this.wallLayer.addChild(wsp);
+          }
+        }
+        wsp.visible = true;
+        activeSprites.add("wall_baked_main");
+        wsp.x = wallCenterX;
+        wsp.y = wallCenterY;
+        wsp.rotation = 0;
+        wsp.tint = 0xffffff;
+        wsp.alpha = wAlpha;
+        wsp.scale.set(renderScale, renderScale);
+
+        // 2P Dual Speech-Bubble Badges ("P1" Mint / "P2" Coral) floating cleanly above each open-bottom cutout!
+        (cutoutTops || []).forEach((ct, cIdx) => {
+          if (!ct.label) return;
+          const bx = wallLeft + ct.normX * wallW;
+          const by = Math.max(wallTop + (isCompact ? 20 : 28), wallTop + ct.normY * wallH - (isCompact ? 20 : 32));
+          const bw = isCompact ? 46 : 62;
+          const bh = isCompact ? 26 : 34;
+          this.uiGfx
+            .roundRect(bx - bw * 0.5, by - bh * 0.5, bw, bh, 12)
+            .fill({ color: ct.matched ? 0x22ff88 : ct.badgeCol, alpha: 0.98 * wAlpha })
+            .stroke({ color: 0xffffff, width: 2.8, alpha: wAlpha });
+          this.uiGfx
+            .poly([bx - 6, by + bh * 0.5 - 1, bx + 6, by + bh * 0.5 - 1, bx, by + bh * 0.5 + 8])
+            .fill({ color: ct.matched ? 0x22ff88 : ct.badgeCol, alpha: 0.98 * wAlpha });
+          const pTx = this.getText(`wall_pbadge_${cIdx}`, ct.label, "#0f172a");
+          activeTexts.add(`wall_pbadge_${cIdx}`);
+          pTx.text = ct.matched ? `${ct.label} ✓` : ct.label;
+          pTx.x = bx;
+          pTx.y = by;
+          pTx.alpha = wAlpha;
+          pTx.scale.set(isCompact ? 0.44 : 0.58);
+        });
+      }
+    }
+
+    // 4) Radial Comic Speed Lines during Wall Rush & Pass — drawn on splatGfx (BEHIND wall, HUD, and Momo/Popo cards!)
+    if (phase === "rush" || (phase === "result" && state.wallOutcome !== "bounce")) {
+      const lineCount = 28;
+      const speedCols = [0xffffff, 0xffe875, 0x67e8f9, 0xf9a8d4];
+      const cx = w * 0.5;
+      const cy = h * 0.52;
+      const outerR = Math.hypot(w, h) * 0.64;
+      const innerR = Math.min(w, h) * (phase === "rush" ? 0.44 : 0.38);
+      for (let i = 0; i < lineCount; i++) {
+        const a = (i / lineCount) * Math.PI * 2 + Math.sin(t * 24 + i) * 0.02;
+        const r0 = innerR + ((i * 37 + t * 420) % 64);
+        this.splatGfx
+          .moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0)
+          .lineTo(cx + Math.cos(a) * outerR, cy + Math.sin(a) * outerR)
+          .stroke({ color: speedCols[i % speedCols.length], width: isCompact ? 3 : 5, alpha: 0.72, cap: "round" });
+      }
+    }
+
+    // 5) TOP HUD — 1:1 Parity with Mockups 1, 2, 3 (Zero Overlap on 1280×720 AND 852×393!)
+    const waveText = `${idx + 1} / ${deck.length}`;
+    if (is2P) {
+      // Top-left "2P" Coral Circle Badge right beside DOM Pause button (Mockup 3!)
+      const p2R = isCompact ? 17 : 24;
+      const p2X = isCompact ? 96 : 112;
+      const p2Y = isCompact ? 34 : 44;
+      this.uiGfx.circle(p2X, p2Y + 3, p2R).fill({ color: 0x0f172a, alpha: 0.22 });
+      this.uiGfx.circle(p2X, p2Y, p2R).fill({ color: 0xff7d89, alpha: 0.98 }).stroke({ color: 0xffffff, width: isCompact ? 2.5 : 3.5 });
+      const p2Tx = this.getText("wall_2p_badge", "2P", "#9f1239");
+      activeTexts.add("wall_2p_badge");
+      p2Tx.text = "2P";
+      p2Tx.x = p2X;
+      p2Tx.y = p2Y;
+      p2Tx.alpha = 1;
+      p2Tx.scale.set(isCompact ? 0.46 : 0.60);
+    }
+
+    if (phase === "prep") {
+      // STEP 1: Top-Center Glossy Sky-Blue / Rainbow Banner + Wave Pill + Huge Golden Countdown Circle!
+      const secLeft = Math.max(1, Math.ceil(state.wallPrepTimer || 5));
+      const bannerTxt = isDual
+        ? `2인 동시 벽! ${secLeft}초 뒤 출발!`
+        : isCoop
+        ? `🌈 합체 아치 벽! ${secLeft}초 뒤 출발!`
+        : isRelay
+        ? `${cur.relayPlayer === 0 ? "모모(P1)" : "포포(P2)"} 차례! ${secLeft}초 뒤 출발!`
+        : `⏱️ 포즈를 잡아요! ${secLeft}초 뒤 벽 출발!`;
+
+      const pillH = isCompact ? 36 : 50;
+      const pillW = Math.min(isCompact ? 420 : 580, w - (isCompact ? 240 : 320));
+      const pillX = w * 0.5 - pillW * 0.5;
+      const pillY = isCompact ? 14 : 20;
+      drawGlossyPill(pillX, pillY, pillW, pillH, isDual ? 0x38bdf8 : cur.isFever ? 0xf59e0b : 0x38bdf8, 0xffffff, isCompact ? 3 : 4);
+
+      // Integrated Wave Pill ("1 / 8") inside right end of banner (Mockup 1!)
+      const wPillW = isCompact ? 58 : 78;
+      const wPillH = pillH - 10;
+      const wPillX = pillX + pillW - wPillW - 6;
+      const wPillY = pillY + 5;
+      this.uiGfx
+        .roundRect(wPillX, wPillY, wPillW, wPillH, wPillH * 0.5)
+        .fill({ color: 0x0284c7, alpha: 0.92 })
+        .stroke({ color: 0xe0f2fe, width: 2 });
+      const waveTx = this.getText("wall_wave_pill", waveText, "#0c4a6e");
+      activeTexts.add("wall_wave_pill");
+      waveTx.text = waveText;
+      waveTx.x = wPillX + wPillW * 0.5;
+      waveTx.y = wPillY + wPillH * 0.5;
+      waveTx.alpha = 1;
+      waveTx.scale.set(isCompact ? 0.44 : 0.58);
+
+      const banTx = this.getText("wall_banner", bannerTxt, "#0c4a6e");
+      activeTexts.add("wall_banner");
+      banTx.text = bannerTxt;
+      banTx.x = pillX + (pillW - wPillW - 12) * 0.5 + 4;
+      banTx.y = pillY + pillH * 0.5;
+      banTx.alpha = 1;
+      banTx.scale.set(Math.min(isCompact ? 0.48 : 0.68, (pillW - wPillW - 28) / Math.max(200, bannerTxt.length * 22)));
+
+      // Huge Glossy Golden Jua Countdown Circle ("5".."1") right below banner (Mockup 1!)
+      const cdR = isCompact ? 26 : 44;
+      const cdX = w * 0.5;
+      const cdY = pillY + pillH + cdR + (isCompact ? 8 : 14);
+      const frac = (state.wallPrepTimer || 0) % 1;
+      const popScale = 1.0 + 0.14 * Math.pow(Math.max(0, frac - 0.72) / 0.28, 2);
+      const cdCol = secLeft <= 2 ? 0xff9f1c : 0xffc82c;
+
+      this.fxGfx.circle(cdX, cdY, cdR * 1.28 * popScale).fill({ color: 0xffd43b, alpha: 0.34 });
+      this.uiGfx.circle(cdX, cdY + 4, cdR * popScale).fill({ color: 0x92400e, alpha: 0.32 });
+      this.uiGfx
+        .circle(cdX, cdY, cdR * popScale)
+        .fill({ color: cdCol, alpha: 1 })
+        .stroke({ color: 0xf59e0b, width: isCompact ? 4 : 6 });
+      this.uiGfx
+        .circle(cdX, cdY, (cdR - 5) * popScale)
+        .stroke({ color: 0xfff3a1, width: isCompact ? 2 : 3, alpha: 0.85 });
+
+      const cdTx = this.getText("wall_cd_num", String(secLeft), "#78350f");
+      activeTexts.add("wall_cd_num");
+      cdTx.text = String(secLeft);
+      cdTx.x = cdX;
+      cdTx.y = cdY + 1;
+      cdTx.alpha = 1;
+      cdTx.scale.set((isCompact ? 0.95 : 1.52) * popScale);
+
+      // Early FIT! Neon-Mint Celebration Pill right below countdown circle!
+      if (anyFit) {
+        const fitW = isCompact ? 196 : 268;
+        const fitH = isCompact ? 28 : 36;
+        const fitY = cdY + cdR + (isCompact ? 8 : 12);
+        drawGlossyPill(w * 0.5 - fitW * 0.5, fitY, fitW, fitH, 0x22c55e, 0xdcfce7, 2.8);
+        const fitTx = this.getText("wall_fit_pill", "✨ 딱 맞았어! 그대로 버텨!", "#14532d");
+        activeTexts.add("wall_fit_pill");
+        fitTx.text = "✨ 딱 맞았어! 그대로 버텨!";
+        fitTx.x = w * 0.5;
+        fitTx.y = fitY + fitH * 0.5;
+        fitTx.alpha = 1;
+        fitTx.scale.set(isCompact ? 0.44 : 0.58);
+      }
+    } else {
+      // STEP 2 (WALL RUSH) & STEP 3 (PASS / BOUNCE) — Mockup 2 Parity!
+      // Top-left wave pill next to Pause/2P
+      const wPillW = isCompact ? 66 : 88;
+      const wPillH = isCompact ? 32 : 44;
+      const wPillX = is2P ? (isCompact ? 124 : 148) : (isCompact ? 84 : 98);
+      const wPillY = isCompact ? 18 : 22;
+      drawGlossyPill(wPillX, wPillY, wPillW, wPillH, 0x7c3aed, 0xffffff, 2.8);
+      const waveTx = this.getText("wall_wave_pill", waveText, "#3b0764");
+      activeTexts.add("wall_wave_pill");
+      waveTx.text = waveText;
+      waveTx.x = wPillX + wPillW * 0.5;
+      waveTx.y = wPillY + wPillH * 0.5;
+      waveTx.alpha = 1;
+      waveTx.scale.set(isCompact ? 0.46 : 0.62);
+
+      // Top-Center Explosive Jua Sticker Header + Neon-Mint Fit Bar!
+      const isPass = phase === "result" && (state.wallOutcome === "pass" || state.wallOutcome === "half_pass");
+      const isBounce = phase === "result" && state.wallOutcome === "bounce";
+      const rushTitle = isPass
+        ? state.wallOutcome === "half_pass"
+          ? "👍 한 명 통과!!"
+          : "💨 벽 돌진!! ✨ 쏙! 통과!!"
+        : isBounce
+        ? "😆 앗! 폼 벽에 콩! 다음 벽 준비!"
+        : "💨 벽 돌진!! 포즈 유지!!";
+
+      const hdrY = isCompact ? 28 : 38;
+      const hdrTx = this.getText("wall_rush_title", rushTitle, isBounce ? "#9a3412" : "#1e3a5f");
+      activeTexts.add("wall_rush_title");
+      hdrTx.text = rushTitle;
+      hdrTx.x = w * 0.5;
+      hdrTx.y = hdrY;
+      hdrTx.alpha = 1;
+      const hdrPulse = isPass ? 1.0 + 0.06 * Math.sin(t * 14) : 1.0;
+      hdrTx.scale.set((isCompact ? 0.66 : 0.96) * hdrPulse);
+
+      // Neon-Mint Fit Gauge Bar right below title (Mockup 2!)
+      const gW = isCompact ? 210 : 320;
+      const gH = isCompact ? 14 : 20;
+      const gX = w * 0.5 - gW * 0.5;
+      const gY = hdrY + (isCompact ? 20 : 28);
+      const dispPct = isPass ? 1.0 : fitRatio;
+      this.uiGfx
+        .roundRect(gX, gY, gW, gH, gH * 0.5)
+        .fill({ color: 0x0f172a, alpha: 0.72 })
+        .stroke({ color: 0xffffff, width: isCompact ? 2.2 : 3.2 });
+      if (dispPct > 0.02) {
+        this.uiGfx
+          .roundRect(gX + 3, gY + 3, (gW - 6) * dispPct, gH - 6, (gH - 6) * 0.5)
+          .fill({ color: isBounce ? 0x94a3b8 : 0x22ff88, alpha: 1 });
+      }
+      const pctTx = this.getText("wall_fit_pct", `${Math.round(dispPct * 100)}%`, "#0f172a");
+      activeTexts.add("wall_fit_pct");
+      pctTx.text = `${Math.round(dispPct * 100)}%`;
+      pctTx.x = gX + gW + (isCompact ? 26 : 36);
+      pctTx.y = gY + gH * 0.5;
+      pctTx.alpha = 1;
+      pctTx.scale.set(isCompact ? 0.44 : 0.58);
+
+      // Bold celebratory "✨ 쏙! 완벽 통과!!" Jua Sticker Burst Banner on PASS!
+      if (isPass) {
+        const burstText =
+          state.wallOutcome === "half_pass"
+            ? "👍 한 명 통과! +12"
+            : isDual
+            ? "🌈 2인 동시 완벽 통과!!"
+            : "✨ 쏙! 완벽 통과!!";
+        const bW = Math.min(w * 0.72, isCompact ? 290 : 440);
+        const bH = isCompact ? 46 : 68;
+        const bX = w * 0.5 - bW * 0.5;
+        const bY = gY + gH + (isCompact ? 16 : 28);
+        const bPulse = 1.0 + 0.05 * Math.sin(t * 14);
+        // Radiant golden-mint halo behind sticker banner
+        this.fxGfx
+          .roundRect(bX - 10, bY - 8, bW + 20, bH + 16, bH * 0.6)
+          .fill({ color: 0x22ff88, alpha: 0.34 });
+        drawGlossyPill(bX, bY, bW, bH, 0x16a34a, 0xffd43b, isCompact ? 3.5 : 5);
+        // Flanking 3D golden stars on sticker banner
+        this.drawStar3D(this.uiGfx, bX + 6, bY + bH * 0.5, isCompact ? 14 : 22, isCompact ? 6.5 : 10, 0xffd43b, 0x1e3a5f, 3);
+        this.drawStar3D(this.uiGfx, bX + bW - 6, bY + bH * 0.5, isCompact ? 14 : 22, isCompact ? 6.5 : 10, 0xffd43b, 0x1e3a5f, 3);
+        const bTx = this.getText("wall_pass_sticker", burstText, "#14532d");
+        activeTexts.add("wall_pass_sticker");
+        bTx.text = burstText;
+        bTx.x = w * 0.5;
+        bTx.y = bY + bH * 0.5;
+        bTx.alpha = 1;
+        bTx.scale.set((isCompact ? 0.68 : 1.02) * bPulse);
+      }
+    }
+
+    // Top-Right Combo Pill when wallCombo >= 2 (cleanly tucked below Score on compact 852x393!)
+    if (combo >= 2) {
+      const cText = `🔥 ${combo} COMBO!`;
+      const cW = isCompact ? 120 : 158;
+      const cH = isCompact ? 28 : 40;
+      const cX = isCompact ? w - cW - 18 : w - 332;
+      const cY = isCompact ? 72 : 24;
+      drawGlossyPill(cX, cY, cW, cH, combo >= 3 ? 0xff6b00 : 0x7c3aed, 0xffe875, isCompact ? 2.5 : 3);
+      const cTx = this.getText("wall_combo", cText, "#3b0764");
+      activeTexts.add("wall_combo");
+      cTx.text = cText;
+      cTx.x = cX + cW * 0.5;
+      cTx.y = cY + cH * 0.5;
+      cTx.alpha = 1;
+      cTx.scale.set(isCompact ? 0.46 : 0.60);
+    }
+
+    // 6) Bottom-Left P1 Momo & Bottom-Right P2 Popo Live 6-Part Puppet Hint Cards!
+    const drawPuppetHintCard = (rigKey, charId, cx, cy, rad, poseSpec, playerTag, tagHex, isMatched) => {
+      if (!poseSpec) return;
+      // Warm cream card backdrop on skeletonGfx (IN FRONT of speed lines & foam wall, BEHIND spriteLayer Momo/Popo rigs!)
+      this.skeletonGfx.circle(cx, cy + 4, rad + 4).fill({ color: 0x0f172a, alpha: 0.22 });
+      this.skeletonGfx.circle(cx, cy, rad).fill({ color: 0xfff8eb, alpha: 0.98 });
+
+      // Thick glossy white + gold/mint rim on uiGfx
+      this.uiGfx
+        .circle(cx, cy, rad)
+        .stroke({ color: isMatched ? 0x22ff88 : 0xffffff, width: isCompact ? 4 : 6, alpha: 0.98 });
+      this.uiGfx
+        .circle(cx, cy, rad - (isCompact ? 4 : 6))
+        .stroke({ color: isMatched ? 0x86efac : 0xe9d8a6, width: isCompact ? 2 : 3, alpha: 0.90 });
+
+      // Live 6-Part DancePuppetRig dynamically demonstrating ALL 52 poses!
+      let rig = this.rigPool.get(rigKey);
+      const puppetSize = rad * 1.48;
+      if (!rig) {
+        rig = new DancePuppetRig(this.PIXI, this.textures, charId, puppetSize, 0);
+        this.spriteLayer.addChild(rig.root);
+        this.rigPool.set(rigKey, rig);
+      }
+      rig.root.visible = true;
+      rig.root.x = cx;
+      rig.root.y = cy + rad * 0.04;
+      rig.root.rotation = 0;
+      rig.setBaseSize(puppetSize);
+      const mood =
+        phase === "result"
+          ? state.wallOutcome === "bounce"
+            ? "bounce"
+            : "pass"
+          : isMatched
+          ? "fit"
+          : "hint";
+      applyWallPoseToRig(rig, poseSpec, renderDt, t, mood);
+      activeRigs.add(rigKey);
+
+      // Pose name pill at bottom of card (keeps within viewport with zero clipping!)
+      const nameW = Math.min(rad * 2.35, Math.max(isCompact ? 84 : 112, poseSpec.name.length * (isCompact ? 11 : 14) + 20));
+      const nameH = isCompact ? 22 : 28;
+      const nameY = Math.min(h - nameH * 0.5 - 4, cy + rad - (isCompact ? 2 : 4));
+      this.uiGfx
+        .roundRect(cx - nameW * 0.5, nameY - nameH * 0.5, nameW, nameH, nameH * 0.5)
+        .fill({ color: isMatched ? 0x16a34a : 0x1e3a5f, alpha: 0.92 })
+        .stroke({ color: 0xffffff, width: 2 });
+      const nTx = this.getText(`${rigKey}_name`, poseSpec.name, "#0f172a");
+      activeTexts.add(`${rigKey}_name`);
+      nTx.text = poseSpec.name;
+      nTx.x = cx;
+      nTx.y = nameY;
+      nTx.alpha = 1;
+      nTx.scale.set(Math.min(isCompact ? 0.36 : 0.46, (nameW - 14) / Math.max(80, poseSpec.name.length * 24)));
+
+      // P1 / P2 corner pill in 2P mode (Mockup 3!)
+      if (playerTag) {
+        const tR = isCompact ? 13 : 18;
+        const tx = playerTag === "P1" ? cx + rad * 0.72 : cx - rad * 0.72;
+        const ty = cy - rad * 0.72;
+        this.uiGfx.circle(tx, ty, tR).fill({ color: tagHex, alpha: 0.98 }).stroke({ color: 0xffffff, width: 2.5 });
+        const tagTx = this.getText(`${rigKey}_tag`, playerTag, "#0f172a");
+        activeTexts.add(`${rigKey}_tag`);
+        tagTx.text = playerTag;
+        tagTx.x = tx;
+        tagTx.y = ty;
+        tagTx.alpha = 1;
+        tagTx.scale.set(isCompact ? 0.38 : 0.48);
+      }
+
+      // Cheer sparkles on PASS or dizzy stars on BOUNCE!
+      if (phase === "result" && state.wallOutcome !== "bounce") {
+        for (let k = 0; k < 3; k++) {
+          const sa = -Math.PI * 0.75 + k * 0.65 + Math.sin(t * 8 + k) * 0.12;
+          this.drawStar3D(this.uiGfx, cx + Math.cos(sa) * (rad + 10), cy + Math.sin(sa) * (rad + 10), isCompact ? 7 : 10, isCompact ? 3.2 : 4.5, 0xffd43b, 0x1e3a5f, 2);
+        }
+      }
+    };
+
+    const cardR = isCompact ? 42 : Math.min(76, Math.min(w, h) * 0.115);
+    const cardY = h - cardR - (isCompact ? 18 : 26);
+    const leftX = cardR + (isCompact ? 18 : 30);
+    const rightX = w - cardR - (isCompact ? 18 : 30);
+
+    if (isDual) {
+      drawPuppetHintCard("rig_wall_momo", "momo", leftX, cardY, cardR, cur.poseP1, "P1", 0x38d9c8, fitP1);
+      drawPuppetHintCard("rig_wall_popo", "popo", rightX, cardY, cardR, cur.poseP2, "P2", 0xff7d89, fitP2);
+    } else if (isCoop) {
+      drawPuppetHintCard("rig_wall_momo", "momo", leftX, cardY, cardR, cur.poseP1, "P1", 0x38d9c8, anyFit);
+      drawPuppetHintCard("rig_wall_popo", "popo", rightX, cardY, cardR, cur.poseP2, "P2", 0xff7d89, anyFit);
+    } else if (isRelay) {
+      const activePose = cur.poseActive || cur.poseP1 || cur.poseP2;
+      if (cur.relayPlayer === 1) {
+        drawPuppetHintCard("rig_wall_popo", "popo", rightX, cardY, cardR, activePose, "P2", 0xff7d89, fitP2);
+      } else {
+        drawPuppetHintCard("rig_wall_momo", "momo", leftX, cardY, cardR, activePose, "P1", 0x38d9c8, fitP1);
+      }
+    } else {
+      drawPuppetHintCard("rig_wall_momo", "momo", leftX, cardY, cardR, cur.poseP1, null, 0x38d9c8, fitP1);
     }
   }
 }

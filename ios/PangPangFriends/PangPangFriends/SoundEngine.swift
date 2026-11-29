@@ -520,4 +520,21 @@ final class SoundEngine {
             self.playTone(freq: 1046.5, duration: 0.26, gain: 0.25, freqEnd: 1567.98)
         }
     }
+
+    /// Energetic foam wall rush whoosh + rising sweep (100% offloaded to audioQueue)
+    func playWallRush() {
+        _ = playSfxFile("sfx_wind_whoosh", gain: 0.72, rate: 1.24)
+        playTone(freq: 185, duration: 0.34, gain: 0.20, freqEnd: 640)
+        audioQueue.asyncAfter(deadline: .now() + 0.14) {
+            self.playTone(freq: 330, duration: 0.24, gain: 0.16, freqEnd: 880)
+        }
+    }
+
+    /// Comical soft foam-wall rubbery bounce ("통~ 튕~!") on audioQueue
+    func playWallBounce() {
+        playTone(freq: 290, duration: 0.16, gain: 0.28, freqEnd: 140)
+        audioQueue.asyncAfter(deadline: .now() + 0.12) {
+            self.playTone(freq: 175, duration: 0.22, gain: 0.24, freqEnd: 340)
+        }
+    }
 }

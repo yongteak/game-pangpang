@@ -16,6 +16,19 @@ enum DanceRigMode {
     case dance
     case balance
     case jungle
+    case pose
+}
+
+struct DanceRigPoseTarget {
+    var body: CGFloat = 0
+    var head: CGFloat = 0
+    var armL: CGFloat = 0
+    var armR: CGFloat = 0
+    var legL: CGFloat = 0
+    var legR: CGFloat = 0
+    var hopY: CGFloat = 0
+    var squash: CGFloat = 0
+    var offsetX: CGFloat = 0
 }
 
 enum DanceRigSubAction {
@@ -33,6 +46,7 @@ struct DanceRigState {
     var frozen: Bool = false
     var wiggling: Bool = false
     var routineOverride: Int? = nil
+    var poseTarget: DanceRigPoseTarget? = nil
 }
 
 /// Commercial 2D 6-part hierarchical puppet rig (`root -> { floorShadow, pelvis -> { legL, legR, armL, armR, body, head } }`)
@@ -88,6 +102,7 @@ final class DancePuppetRig {
         var hopY: CGFloat = 0
         var squash: CGFloat = 0
         var headBob: CGFloat = 0
+        var offsetX: CGFloat = 0
     }
 
     private struct PersonalityProfile {
@@ -509,7 +524,23 @@ final class DancePuppetRig {
                     targetPose.legL = -0.40
                     targetPose.legR = 0.40
                     targetPose.headBob = 0.012 * sin(phiH)
+                    targetPose.offsetX = 0
                 }
+
+            case .pose:
+                let tgt = state.poseTarget ?? DanceRigPoseTarget()
+                let breathe = sin(phi * 0.45)
+                targetK = 0.16
+                targetPose.body = clampVal(tgt.body, -0.42, 0.42)
+                targetPose.head = clampVal(tgt.head + 0.04 * breathe, -0.38, 0.38)
+                targetPose.armL = clampVal(tgt.armL, -1.68, 0.68)
+                targetPose.armR = clampVal(tgt.armR, -0.68, 1.68)
+                targetPose.legL = clampVal(tgt.legL, -0.68, 0.68)
+                targetPose.legR = clampVal(tgt.legR, -0.68, 0.68)
+                targetPose.hopY = clampVal(tgt.hopY + 0.014 * breathe, -0.22, 0.20)
+                targetPose.squash = clampVal(tgt.squash + 0.08 * breathe, -1.25, 1.10)
+                targetPose.headBob = 0.010 * breathe
+                targetPose.offsetX = clampVal(tgt.offsetX, -0.26, 0.26)
             }
 
             // Axiom 5.1: Smooth exponential cross-fade blending (alpha = min(1, 8 * dt))
@@ -523,6 +554,7 @@ final class DancePuppetRig {
             currentPose.hopY += (targetPose.hopY - currentPose.hopY) * alpha
             currentPose.squash += (targetPose.squash - currentPose.squash) * alpha
             currentPose.headBob += (targetPose.headBob - currentPose.headBob) * alpha
+            currentPose.offsetX += (targetPose.offsetX - currentPose.offsetX) * alpha
             currentSquashK += (targetK - currentSquashK) * alpha
         }
 
@@ -540,15 +572,16 @@ final class DancePuppetRig {
         let sinWig: CGFloat = isTremor ? sin(2.0 * .pi * 32.0 * wiggleTime) : 0
         let trem: CGFloat = isTremor ? 0.06 * sinWig : 0
         let tremorX: CGFloat = isTremor ? 0.012 * baseSize * sinWig : 0
+        let posX = p.offsetX * baseSize + tremorX
 
-        pelvis.position = CGPoint(x: tremorX, y: p.hopY * baseSize)
+        pelvis.position = CGPoint(x: posX, y: p.hopY * baseSize)
         pelvis.zRotation = p.body + trem
 
         // Grounded dynamic floor shadow: shrinks when jumping, widens & deepens on landing/squat!
         let jumpHeight = max(-0.08, p.hopY)
         let shadowScaleX = clampVal(1.0 - jumpHeight * 2.1 - p.squash * 0.06, 0.48, 1.22)
         let shadowScaleY = clampVal(1.0 - jumpHeight * 1.7, 0.52, 1.14)
-        floorShadow.position = CGPoint(x: tremorX, y: -0.44 * baseSize)
+        floorShadow.position = CGPoint(x: posX, y: -0.44 * baseSize)
         floorShadow.xScale = shadowScaleX
         floorShadow.yScale = shadowScaleY
         floorShadow.alpha = clampVal(0.36 - jumpHeight * 1.05, 0.12, 0.44)
@@ -881,7 +914,7 @@ final class KidsGameScene: SKScene {
     private var freezeMeterBg: SKShapeNode?
     private var freezeMeterFill: SKShapeNode?
 
-    // Game 4: Animal Pose Imitation state (Phase 1-4: 13 Poses + Action Combo + 2P Co-op + Hole-in-Wall + Polaroid Snapshots!)
+    // Game 4: Animal Pose Imitation state (13 Poses + Action Combo + 2P Co-op + Boss + Polaroid Snapshots!)
     private struct AnimalPoseSpec {
         let id: String
         let tex: String
@@ -894,7 +927,6 @@ final class KidsGameScene: SKScene {
     private struct AnimalRoundItem {
         let spec: AnimalPoseSpec
         let isCoop: Bool
-        let isWallRound: Bool
         let isSpeedUp: Bool
         let isBossPose: Bool
         let timeLimit: CGFloat
@@ -966,14 +998,7 @@ final class KidsGameScene: SKScene {
     private var coopSparkleTimer: CGFloat = 0
     private var lastCoopPctStep: Int = -1
 
-    // Phase 3: Approaching Silhouette Wall Bonus UI nodes
-    private var wallBannerBg: SKShapeNode?
-    private var wallBannerLbl: SKLabelNode?
-    private var wallFrameSprite: SKSpriteNode?
-    private var wallRimGlow: SKShapeNode?
-    private var wallPassed: Bool = false
-
-    // Phase 4: In-memory Polaroid Snapshots (up to 3 best cuts)
+    // Phase 4: In-memory Polaroid Snapshots (up to 3 best cuts, shared by Game 4 .animal & Game 8 .wall)
     private struct CapturedCut {
         let item: PoseSnapshotItem
         let priority: Int
@@ -1141,6 +1166,87 @@ final class KidsGameScene: SKScene {
     }
     private var balanceStars: [BalanceStar] = []
 
+    // Game 8: Standalone "벽 뚫기!" (Wall Smash / Hole in the Wall) — 52 Parametric Poses + Pre-Baked Open-Bottom Foam Wall!
+    private enum WallArmPose {
+        case up, vUp, out, down, diagUp, diagDown, bentUp, bentDown, hip, head, chest, crossIn, tuck
+    }
+    private struct WallPoseSpec {
+        let id: String
+        let name: String
+        let cue: String
+        let tier: Int // 1 (18 poses), 2 (20 poses), 3 (14 poses)
+        let armL: WallArmPose
+        let armR: WallArmPose
+        let lean: Int      // -2..2 (negative = left, positive = right)
+        let crouch: Int    // 0 = stand, 1 = half squat, 2 = deep squat
+        let legSpread: Int // -1 = narrow, 0 = normal, 1 = wide
+        let legLift: Int   // -1 = left foot up, 0 = none, 1 = right foot up
+        let shiftX: Int    // -1 = dodge left, 0 = center, 1 = dodge right
+        let isJump: Bool
+        let isCoopOnly: Bool
+    }
+    private enum WallRoundKind {
+        case single1P
+        case dual2P
+        case relay2P(activePlayer: Int) // 0 = P1 Momo, 1 = P2 Popo
+        case coop2P
+    }
+    private struct WallRoundItem {
+        let kind: WallRoundKind
+        let poseP1: WallPoseSpec
+        let poseP2: WallPoseSpec?
+        let themeIndex: Int // 0 = sky+yellow, 1 = rainbow stripes, 2 = gold fever
+    }
+    private enum WallPhase {
+        case countdown
+        case rush
+        case passZoom
+        case bounceRecoil
+    }
+    private var wallDeck: [WallRoundItem] = []
+    private var wallIndex: Int = 0
+    private var wallPhase: WallPhase = .countdown
+    private var wallPhaseTimer: CGFloat = 5.0
+    private var wallLastCountdownSec: Int = 6
+    private var wallCombo: Int = 0
+    private var wallMaxCombo: Int = 0
+    private var wallPassCount: Int = 0
+    private var wallFitP1: Bool = false
+    private var wallFitP2: Bool = false
+    private var wallFitGraceP1: CGFloat = 0
+    private var wallFitGraceP2: CGFloat = 0
+    private var wallRushMatchedP1: Bool = false
+    private var wallRushMatchedP2: Bool = false
+    private var wallLastFitTextureFlag: Bool = false
+    private var wallNormalTex: SKTexture?
+    private var wallMatchedTex: SKTexture?
+    private var wallSprite: SKSpriteNode?
+    private var wallRunwaySprite: SKSpriteNode?
+    private var wallRunwayDualMode: Bool = false
+    private var wallLastRunwaySize: CGSize = .zero
+    private var wallSpeedLinesSprite: SKSpriteNode?
+    private var wallSpeedLinesSize: CGSize = .zero
+    private var wallBannerBg: SKShapeNode?
+    private var wallBannerLbl: SKLabelNode?
+    private var wallSubPillBg: SKShapeNode?
+    private var wallSubPillLbl: SKLabelNode?
+    private var wallCountdownCircle: SKShapeNode?
+    private var wallCountdownLbl: SKLabelNode?
+    private var wallComboPill: SKShapeNode?
+    private var wallComboLbl: SKLabelNode?
+    private var wallHintCardP1: SKNode?
+    private var wallHintCardP2: SKNode?
+    private var wallHintTitleP1: SKLabelNode?
+    private var wallHintTitleP2: SKLabelNode?
+    private var wallHintRingP1: SKShapeNode?
+    private var wallHintRingP2: SKShapeNode?
+    private var wallMomoRig: DancePuppetRig?
+    private var wallPopoRig: DancePuppetRig?
+    private var wallSilhouetteRigs: [OrganicSilhouetteRig] = []
+    private var wallLastBannerText: String = ""
+    private var wallLastSubText: String = ""
+    private var wallLastComboShown: Int = -1
+
     private var textures: [String: SKTexture] = [:]
 
     override func didMove(to view: SKView) {
@@ -1285,7 +1391,7 @@ final class KidsGameScene: SKScene {
                 "pose_flamingo", "pose_frog", "pose_elephant", "pose_starfish",
                 "pose_rabbit", "pose_trex", "pose_rocket",
                 "pose_robot", "pose_heart", "pose_penguin",
-                "fx_coop_heart", "fx_wall_frame", "fx_crown_gold",
+                "fx_coop_heart", "fx_crown_gold",
                 "momo", "popo", "momo_head", "popo_head"
             ]
         case .jungle:
@@ -1305,6 +1411,10 @@ final class KidsGameScene: SKScene {
                     "momo_dance1", "momo_freeze", "popo_dance1", "popo_freeze",
                     "pose_flamingo"
                 ]
+        case .wall:
+            return rigTextureNames(for: "momo")
+                + rigTextureNames(for: "popo")
+                + ["momo", "popo", "momo_head", "popo_head", "fx_crown_gold", "star_3d"]
         }
     }
 
@@ -1441,11 +1551,6 @@ final class KidsGameScene: SKScene {
         coopPopoNode = nil
         coopSparkleTimer = 0
         lastCoopPctStep = -1
-        wallBannerBg = nil
-        wallBannerLbl = nil
-        wallFrameSprite = nil
-        wallRimGlow = nil
-        wallPassed = false
         animalCapturedCuts.removeAll()
         onSnapshotsUpdate?([])
 
@@ -1483,6 +1588,50 @@ final class KidsGameScene: SKScene {
         balanceOneLegRing = nil
         balanceOneLegLbl = nil
         balanceStars.removeAll()
+
+        // Reset Game 8 (Wall Smash)
+        wallDeck.removeAll()
+        wallIndex = 0
+        wallPhase = .countdown
+        wallPhaseTimer = 5.0
+        wallLastCountdownSec = 6
+        wallCombo = 0
+        wallMaxCombo = 0
+        wallPassCount = 0
+        wallFitP1 = false
+        wallFitP2 = false
+        wallFitGraceP1 = 0
+        wallFitGraceP2 = 0
+        wallRushMatchedP1 = false
+        wallRushMatchedP2 = false
+        wallLastFitTextureFlag = false
+        wallNormalTex = nil
+        wallMatchedTex = nil
+        wallSprite = nil
+        wallRunwaySprite = nil
+        wallLastRunwaySize = .zero
+        wallSpeedLinesSprite = nil
+        wallSpeedLinesSize = .zero
+        wallBannerBg = nil
+        wallBannerLbl = nil
+        wallSubPillBg = nil
+        wallSubPillLbl = nil
+        wallCountdownCircle = nil
+        wallCountdownLbl = nil
+        wallComboPill = nil
+        wallComboLbl = nil
+        wallHintCardP1 = nil
+        wallHintCardP2 = nil
+        wallHintTitleP1 = nil
+        wallHintTitleP2 = nil
+        wallHintRingP1 = nil
+        wallHintRingP2 = nil
+        wallMomoRig = nil
+        wallPopoRig = nil
+        wallSilhouetteRigs.removeAll()
+        wallLastBannerText = ""
+        wallLastSubText = ""
+        wallLastComboShown = -1
 
         lastUpdate = 0
         elapsed = 0
@@ -1565,7 +1714,6 @@ final class KidsGameScene: SKScene {
             animalSuccessCount = 0
             animalCombo = 0
             animalMaxCombo = 0
-            wallPassed = false
             setupAnimalPoseUI()
             reportProgress(0, animalRoundDeck.count)
             // Keep top-center 100% clear for the Animal Name Pill + Cue + Hold Bar (no overlapping callout pill!)
@@ -1610,6 +1758,12 @@ final class KidsGameScene: SKScene {
             reportProgress(0, 10)
             onCallout?("🪵 팔을 활짝 벌려 외나무다리 균형을 잡아요!", 2.8)
             SoundEngine.shared.startBgm(track: "bgm_adventure", rate: 1.0)
+
+        case .wall:
+            setupWallSmashGame()
+            reportProgress(0, max(1, wallDeck.count))
+            onCallout?("", 0)
+            SoundEngine.shared.startBgm(track: "bgm_balloon", rate: 1.04)
         }
     }
 
@@ -1818,6 +1972,8 @@ final class KidsGameScene: SKScene {
             updateMoleGame(dt: dt, players: players)
         case .balance:
             updateBalanceGame(dt: dt, players: players)
+        case .wall:
+            updateWallSmashGame(dt: dt, players: players)
         }
     }
 
@@ -3182,36 +3338,31 @@ final class KidsGameScene: SKScene {
         }
     }
 
-    // MARK: - Game 4: Animal Pose Imitation (Phase 1-4: 13 Poses + Action Combo + 2P Co-op + Hole-in-Wall + Polaroid Album!)
+    // MARK: - Game 4: Animal Pose Imitation (13 Poses + Action Combo + 2P Co-op + Boss + Polaroid Album!)
     private func buildAnimalRoundDeck() -> [AnimalRoundItem] {
         let newPack = animalPoseCatalog.filter { $0.isNewPack }.shuffled()
         let classicPack = animalPoseCatalog.filter { !$0.isNewPack }.shuffled()
-        // Guarantee at least 3 new poses + 3 classic poses for a vibrant 7-round deck!
+        // Guarantee at least 4 new poses + 3 classic poses for a vibrant 7-round pure pose deck!
         var picks: [AnimalPoseSpec] = Array(newPack.prefix(4)) + Array(classicPack.prefix(3))
         picks.shuffle()
 
         var deck: [AnimalRoundItem] = []
-        let wallCandidates = animalPoseCatalog.filter { ["starfish", "eagle", "rabbit", "heart", "giraffe"].contains($0.id) }
         for roundIdx in 0..<7 {
             let isSpeedUp = (roundIdx >= 5)
             let isBossPose = (roundIdx == 6)
             let isCoop = (settings.players == 2 && roundIdx == 3)
-            let isWall = (roundIdx == 4)
 
             let spec: AnimalPoseSpec
             if isCoop {
                 spec = coopPoseCatalog.randomElement() ?? coopPoseCatalog[0]
-            } else if isWall {
-                spec = wallCandidates.randomElement() ?? picks[roundIdx % picks.count]
             } else {
                 spec = picks[roundIdx % picks.count]
             }
 
-            let limit: CGFloat = isWall ? 8.2 : (isSpeedUp ? 7.5 : animalTimeLimit)
+            let limit: CGFloat = isSpeedUp ? 7.5 : animalTimeLimit
             deck.append(AnimalRoundItem(
                 spec: spec,
                 isCoop: isCoop,
-                isWallRound: isWall,
                 isSpeedUp: isSpeedUp,
                 isBossPose: isBossPose,
                 timeLimit: limit
@@ -3438,41 +3589,6 @@ final class KidsGameScene: SKScene {
         cPopo.isHidden = true
         gameLayer.addChild(cPopo)
         coopPopoNode = cPopo
-
-        // 7) Phase 3: Approaching Silhouette Wall Bonus Round (Z=12 behind player silhouettes Z=20!)
-        let wBanner = SKShapeNode(rectOf: CGSize(width: 340, height: 46), cornerRadius: 23)
-        wBanner.fillColor = UIColor(red: 0.24, green: 0.68, blue: 1.0, alpha: 0.96)
-        wBanner.strokeColor = UIColor.white.withAlphaComponent(0.95)
-        wBanner.lineWidth = 4.0
-        wBanner.zPosition = 34
-        wBanner.isHidden = true
-        gameLayer.addChild(wBanner)
-        wallBannerBg = wBanner
-
-        let wBannerLbl = SKLabelNode()
-        wBannerLbl.verticalAlignmentMode = .center
-        wBannerLbl.horizontalAlignmentMode = .center
-        wBannerLbl.zPosition = 35
-        wBannerLbl.isHidden = true
-        setStickerLabel(wBannerLbl, text: "🧱 벽 뚫기! 모양에 쏙 맞춰요!", fontSize: 21, strokeColor: UIColor(red: 0.08, green: 0.24, blue: 0.48, alpha: 1), strokeWidth: 5.5)
-        gameLayer.addChild(wBannerLbl)
-        wallBannerLbl = wBannerLbl
-
-        let wSprite = SKSpriteNode(texture: textures["fx_wall_frame"])
-        wSprite.zPosition = 12
-        wSprite.isHidden = true
-        gameLayer.addChild(wSprite)
-        wallFrameSprite = wSprite
-
-        let wGlow = SKShapeNode(circleOfRadius: 120)
-        wGlow.fillColor = .clear
-        wGlow.strokeColor = UIColor(red: 0.13, green: 1.0, blue: 0.53, alpha: 0.85)
-        wGlow.lineWidth = 10
-        wGlow.blendMode = .add
-        wGlow.zPosition = 14
-        wGlow.isHidden = true
-        gameLayer.addChild(wGlow)
-        wallRimGlow = wGlow
     }
 
     private func smoothstep(edge0: CGFloat, edge1: CGFloat, x: CGFloat) -> CGFloat {
@@ -3795,7 +3911,7 @@ final class KidsGameScene: SKScene {
             cropCenter = CGPoint(x: 0.5, y: 0.48)
         }
 
-        let priority = (roundItem.isBossPose ? 40 : 0) + (roundItem.isCoop ? 35 : 0) + (roundItem.isWallRound ? 30 : 0) + animalCombo * 5 + animalIndex
+        let priority = (roundItem.isBossPose ? 40 : 0) + (roundItem.isCoop ? 35 : 0) + animalCombo * 5 + animalIndex
         let stickerName = roundItem.spec.tex
         let captionText = roundItem.spec.caption
 
@@ -3904,7 +4020,7 @@ final class KidsGameScene: SKScene {
             animalPieFill?.fillColor = timeRatio < 0.25 ? .systemRed : (roundItem.isSpeedUp ? .systemOrange : .systemYellow)
 
             // 2) Top-left 7 round mini badges (compact 4+3 grid on iPhone landscape 852x393 so rightmost edge x=203 stays 90pt clear of top-center!)
-            let hideTopBadges = roundItem.isCoop || roundItem.isWallRound
+            let hideTopBadges = roundItem.isCoop
             if lastAnimalBadgeIndex != animalIndex || lastAnimalBadgeSize != size {
                 lastAnimalBadgeIndex = animalIndex
                 lastAnimalBadgeSize = size
@@ -3954,8 +4070,8 @@ final class KidsGameScene: SKScene {
                 setStickerLabel(animalComboLbl, text: "🔥 \(animalCombo) COMBO!", fontSize: 17, strokeColor: UIColor(red: 0.45, green: 0.12, blue: 0.02, alpha: 1), strokeWidth: 5.0)
             }
 
-            // 4) Toggle Standard Center-Hero + Top-Center Header vs 2P Co-op Ribbon vs Hole-in-Wall Mode (ZERO double headers!)
-            let showStandardPanel = !roundItem.isCoop && !roundItem.isWallRound
+            // 4) Toggle Standard Center-Hero + Top-Center Header vs 2P Co-op Ribbon (ZERO double headers!)
+            let showStandardPanel = !roundItem.isCoop
             animalNamePill?.isHidden = !showStandardPanel
             animalNameLbl?.isHidden = !showStandardPanel
             animalCueBg?.isHidden = !showStandardPanel
@@ -4122,42 +4238,7 @@ final class KidsGameScene: SKScene {
                 coopPopoNode?.position = CGPoint(x: size.width - 78, y: 78 + cos(t * 5.0) * 5.0)
             }
 
-            // 6) Phase 3: Approaching Silhouette Wall Bonus Round (s(t) = 0.22 + 0.98 * pow(t, 2.2))
-            wallBannerBg?.isHidden = !roundItem.isWallRound
-            wallBannerLbl?.isHidden = !roundItem.isWallRound
-            wallFrameSprite?.isHidden = !roundItem.isWallRound
-            wallRimGlow?.isHidden = !roundItem.isWallRound
-
-            var wallClearedNow = false
-            if roundItem.isWallRound {
-                let wPos = CGPoint(x: size.width * 0.5, y: size.height - 52)
-                wallBannerBg?.position = wPos
-                wallBannerLbl?.position = wPos
-                let wallProgress = max(0, min(1, 1.0 - (animalTimer / max(0.1, animalCurTimeLimit))))
-                let s = 0.22 + 0.98 * pow(wallProgress, 2.2)
-
-                if let wTex = textures["fx_wall_frame"], wallFrameSprite?.texture !== wTex {
-                    wallFrameSprite?.texture = wTex
-                }
-                wallFrameSprite?.size = CGSize(width: size.width * 0.96, height: size.height * 0.88)
-                wallFrameSprite?.position = CGPoint(x: size.width * 0.5, y: size.height * 0.46)
-                wallFrameSprite?.setScale(s)
-                wallFrameSprite?.alpha = min(0.96, 0.28 + wallProgress * 0.82)
-                wallFrameSprite?.color = effectiveMatched ? UIColor(red: 0.13, green: 1.0, blue: 0.53, alpha: 1.0) : .white
-                wallFrameSprite?.colorBlendFactor = effectiveMatched ? 0.28 : 0.0
-
-                wallRimGlow?.position = CGPoint(x: size.width * 0.5, y: size.height * 0.46)
-                wallRimGlow?.setScale(s * 1.15)
-                wallRimGlow?.alpha = effectiveMatched ? (0.45 + 0.35 * sin(t * 10.0)) : 0.0
-
-                // Pass zone: last 1.8s (wallProgress >= 0.76) while matched OR full hold!
-                if !wallPassed && ((wallProgress >= 0.76 && effectiveMatched) || holdRatio >= 1.0) {
-                    wallPassed = true
-                    wallClearedNow = true
-                }
-            }
-
-            // 7) Organic Nintendo Body Silhouettes (Rainbow Neon at 3+ Combo!)
+            // 6) Organic Nintendo Body Silhouettes (Rainbow Neon at 3+ Combo!)
             for (rigIdx, rig) in animalSilhouetteRigs.enumerated() {
                 if rigIdx < players.count {
                     updateOrganicSilhouetteRig(rig, player: players[rigIdx], matchBlend: animalMatchBlend, isRainbow: isRainbow)
@@ -4166,7 +4247,7 @@ final class KidsGameScene: SKScene {
                 }
             }
 
-            // 8) Bottom-left warm cream circular posture icon badge (hidden during 2P Co-op since Momo sits there)
+            // 7) Bottom-left warm cream circular posture icon badge (hidden during 2P Co-op since Momo sits there)
             if let badge = animalPoseBadge {
                 badge.container.isHidden = roundItem.isCoop
                 if !roundItem.isCoop {
@@ -4182,9 +4263,9 @@ final class KidsGameScene: SKScene {
                 }
             }
 
-            // 9) Round completion check
-            if wallClearedNow || animalHold >= animalHoldTarget || animalTimer <= 0 {
-                let cleared = wallClearedNow || (animalHold >= animalHoldTarget)
+            // 8) Round completion check
+            if animalHold >= animalHoldTarget || animalTimer <= 0 {
+                let cleared = (animalHold >= animalHoldTarget)
                 if cleared {
                     animalCleared[animalIndex] = true
                     animalSuccessCount += 1
@@ -4197,10 +4278,6 @@ final class KidsGameScene: SKScene {
                         pts = 20
                         burstText = "💖 합체 대성공!! +20"
                         SoundEngine.shared.playCoopFanfare()
-                    } else if roundItem.isWallRound {
-                        pts = 15
-                        burstText = "🧱 쏙! 통과!! +15"
-                        SoundEngine.shared.playWallPass()
                     } else if roundItem.isBossPose {
                         pts = 20
                         burstText = "👑 보스 완벽 변신!! +20"
@@ -4211,7 +4288,7 @@ final class KidsGameScene: SKScene {
                         SoundEngine.shared.playGoldenPop()
                     }
                     score += pts
-                    spawnBurst(at: CGPoint(x: size.width * 0.5, y: size.height * 0.52), color: cur.color, text: burstText, power: (roundItem.isCoop || roundItem.isBossPose || roundItem.isWallRound) ? 3 : 2, angle: 0)
+                    spawnBurst(at: CGPoint(x: size.width * 0.5, y: size.height * 0.52), color: cur.color, text: burstText, power: (roundItem.isCoop || roundItem.isBossPose) ? 3 : 2, angle: 0)
 
                     // Phase 4: Capture smart Polaroid snapshot on clear!
                     triggerPolaroidCapture(for: roundItem, players: players)
@@ -4237,7 +4314,6 @@ final class KidsGameScene: SKScene {
                     animalMatchGrace = 0
                     animalMatchBlend = 0
                     animalPause = 0.85
-                    wallPassed = false
                     lastCoopPctStep = -1
                     SoundEngine.shared.setBgmRate(nextItem.isSpeedUp ? 1.08 : 1.0)
                     // Keep top-center 100% free of overlapping SwiftUI callout pills; announce special rounds via crisp lower floating text!
@@ -5918,6 +5994,1457 @@ final class KidsGameScene: SKScene {
             ring.setScale(scaleMul * (1.0 + beatPulse * 0.12))
         }
         discoBallNode?.zRotation = t * 1.15
+    }
+
+    // MARK: - Game 8: Standalone "벽 뚫기!" (Wall Smash / Hole in the Wall — 52 Parametric Poses + Open-Bottom Pre-Baked Foam Wall!)
+
+    private static let wallPoseCatalog: [WallPoseSpec] = [
+        // 🟢 Tier 1: Easy — 18 Poses (Walls 1-3)
+        WallPoseSpec(id: "giraffe_manse",   name: "기린 만세",             cue: "두 팔을 하늘 위로 쭉!",        tier: 1, armL: .up,       armR: .up,       lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "v_victory",       name: "V자 승리",              cue: "두 팔을 V자로 활짝!",          tier: 1, armL: .vUp,      armR: .vUp,      lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "eagle_t",         name: "독수리 T자",            cue: "양팔을 옆으로 활짝 T자!",      tier: 1, armL: .out,      armR: .out,      lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "plane_left",      name: "비행기 왼쪽 기울기",     cue: "팔 벌리고 왼쪽으로 윙!",       tier: 1, armL: .out,      armR: .out,      lean: -1, crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "plane_right",     name: "비행기 오른쪽 기울기",   cue: "팔 벌리고 오른쪽으로 윙!",     tier: 1, armL: .out,      armR: .out,      lean: 1,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "frog_squat",      name: "개구리 웅크리기",        cue: "바닥으로 쏙 웅크려요!",        tier: 1, armL: .down,     armR: .down,     lean: 0,  crouch: 2, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "tiny_ball",       name: "작은 공 웅크리기",       cue: "동그랗게 작아져요!",           tier: 1, armL: .chest,    armR: .chest,    lean: 0,  crouch: 2, legSpread: -1, legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "rocket_left",     name: "왼팔 하늘 로켓",         cue: "왼팔만 하늘로 쭉!",            tier: 1, armL: .up,       armR: .down,     lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "rocket_right",    name: "오른팔 하늘 로켓",       cue: "오른팔만 하늘로 쭉!",          tier: 1, armL: .down,     armR: .up,       lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "side_poke_left",  name: "왼팔 옆 찌르기",         cue: "왼팔을 옆으로 쭉!",            tier: 1, armL: .out,      armR: .down,     lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "side_poke_right", name: "오른팔 옆 찌르기",       cue: "오른팔을 옆으로 쭉!",          tier: 1, armL: .down,     armR: .out,      lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "penguin_a",       name: "펭귄 A자",              cue: "팔을 아래로 살짝 벌려요!",     tier: 1, armL: .diagDown, armR: .diagDown, lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "narrow_door",     name: "차렷 좁은 문",           cue: "팔을 몸에 딱 붙이고 차렷!",    tier: 1, armL: .down,     armR: .down,     lean: 0,  crouch: 0, legSpread: -1, legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "head_heart",      name: "머리 위 하트",           cue: "머리 위로 둥글게 하트!",       tier: 1, armL: .head,     armR: .head,     lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "rabbit_ears",     name: "토끼 귀 쫑긋",           cue: "머리 위 두 손 쫑긋!",          tier: 1, armL: .bentUp,   armR: .bentUp,   lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "l_head_r_hip",    name: "왼손 머리·오른손 허리",   cue: "왼손 머리, 오른손 허리!",      tier: 1, armL: .head,     armR: .hip,      lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "r_head_l_hip",    name: "오른손 머리·왼손 허리",   cue: "오른손 머리, 왼손 허리!",      tier: 1, armL: .hip,      armR: .head,     lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "belly_hands",     name: "배꼽 앞 두 손",          cue: "배꼽 앞에 두 손 모아요!",      tier: 1, armL: .chest,    armR: .chest,    lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+
+        // 🟡 Tier 2: Medium — 20 Poses (Walls 4-6)
+        WallPoseSpec(id: "crab_claws",      name: "꽃게 집게손",            cue: "양팔 꺾어 집게손 쫙!",         tier: 2, armL: .bentUp,   armR: .bentUp,   lean: 0,  crouch: 1, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "trex_roar",       name: "티라노 어흥",            cue: "팔 접고 반쯤 웅크려 어흥!",    tier: 2, armL: .tuck,     armR: .tuck,     lean: 0,  crouch: 1, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "robot_lu_rd",     name: "로봇 좌상·우하",         cue: "왼팔 위 90°, 오른팔 아래!",    tier: 2, armL: .bentUp,   armR: .bentDown, lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "robot_ru_ld",     name: "로봇 우상·좌하",         cue: "오른팔 위 90°, 왼팔 아래!",    tier: 2, armL: .bentDown, armR: .bentUp,   lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "disco_left",      name: "디스코 왼쪽 찌르기",     cue: "왼팔 대각선 위로 찌르기!",     tier: 2, armL: .diagUp,   armR: .hip,      lean: -1, crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "disco_right",     name: "디스코 오른쪽 찌르기",   cue: "오른팔 대각선 위로 찌르기!",   tier: 2, armL: .hip,      armR: .diagUp,   lean: 1,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "big_lean_left",   name: "왼쪽 크게 기울기",       cue: "몸을 왼쪽으로 크게 기울여!",   tier: 2, armL: .diagDown, armR: .vUp,      lean: -2, crouch: 0, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "big_lean_right",  name: "오른쪽 크게 기울기",     cue: "몸을 오른쪽으로 크게 기울여!", tier: 2, armL: .vUp,      armR: .diagDown, lean: 2,  crouch: 0, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "starfish_x",      name: "불가사리 X자",           cue: "팔다리 크게 X자로 쫙!",        tier: 2, armL: .vUp,      armR: .vUp,      lean: 0,  crouch: 0, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "wide_manse",      name: "다리 벌려 만세",         cue: "다리 넓게 벌리고 만세!",       tier: 2, armL: .up,       armR: .up,       lean: 0,  crouch: 0, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "wide_t",          name: "다리 벌려 T자",          cue: "다리 넓게 벌리고 T자!",        tier: 2, armL: .out,      armR: .out,      lean: 0,  crouch: 0, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "wide_squat",      name: "다리 벌려 웅크리기",     cue: "다리 넓게 스쿼트!",            tier: 2, armL: .out,      armR: .out,      lean: 0,  crouch: 2, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "dodge_left",      name: "왼쪽으로 쏙 피하기",     cue: "왼쪽 끝으로 쏙 이동!",         tier: 2, armL: .tuck,     armR: .tuck,     lean: -1, crouch: 0, legSpread: 0,  legLift: 0,  shiftX: -1, isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "dodge_right",     name: "오른쪽으로 쏙 피하기",   cue: "오른쪽 끝으로 쏙 이동!",       tier: 2, armL: .tuck,     armR: .tuck,     lean: 1,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 1,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "both_arms_left",  name: "양팔 왼쪽 나란히",       cue: "두 팔 다 왼쪽으로 쭉!",        tier: 2, armL: .out,      armR: .crossIn,  lean: -1, crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "both_arms_right", name: "양팔 오른쪽 나란히",     cue: "두 팔 다 오른쪽으로 쭉!",      tier: 2, armL: .crossIn,  armR: .out,      lean: 1,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "arms_crossed",    name: "팔짱 끼기 X자",          cue: "가슴 앞에 팔짱 X자!",          tier: 2, armL: .crossIn,  armR: .crossIn,  lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "gorilla_chest",   name: "고릴라 가슴 쿵쿵",       cue: "반웅크리고 가슴 앞 두 손!",    tier: 2, armL: .chest,    armR: .chest,    lean: 0,  crouch: 1, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "y_lean_left",     name: "Y자 만세 + 왼쪽 기울기", cue: "Y자 만세하고 왼쪽 기울기!",    tier: 2, armL: .vUp,      armR: .vUp,      lean: -1, crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "y_lean_right",    name: "Y자 만세 + 오른쪽 기울기", cue: "Y자 만세하고 오른쪽 기울기!", tier: 2, armL: .vUp,      armR: .vUp,      lean: 1,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+
+        // 🔥 Tier 3: Challenge & Signature — 14 Poses (Walls 7-8 Gold Fever & 2P Co-op Finale)
+        WallPoseSpec(id: "flamingo_left",       name: "플라밍고 왼발 들기",    cue: "왼발 들고 팔 벌려 균형!",      tier: 3, armL: .out,      armR: .out,      lean: 0,  crouch: 0, legSpread: 0,  legLift: -1, shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "flamingo_right",      name: "플라밍고 오른발 들기",  cue: "오른발 들고 팔 벌려 균형!",    tier: 3, armL: .out,      armR: .out,      lean: 0,  crouch: 0, legSpread: 0,  legLift: 1,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "ballerina",           name: "발레리나 아치",         cue: "한 발 들고 머리 위 아치!",     tier: 3, armL: .head,     armR: .head,     lean: 0,  crouch: 0, legSpread: 0,  legLift: 1,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "taekwondo_left",      name: "태권도 왼쪽 찌르기",    cue: "다리 넓게 왼팔 힘껏 찌르기!",  tier: 3, armL: .out,      armR: .tuck,     lean: -1, crouch: 1, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "taekwondo_right",     name: "태권도 오른쪽 찌르기",  cue: "다리 넓게 오른팔 힘껏 찌르기!", tier: 3, armL: .tuck,     armR: .out,      lean: 1,  crouch: 1, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "ninja_left",          name: "닌자 낮게 왼팔 뻗기",   cue: "낮게 웅크리고 왼팔 쫙!",       tier: 3, armL: .out,      armR: .hip,      lean: -1, crouch: 2, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "ninja_right",         name: "닌자 낮게 오른팔 뻗기", cue: "낮게 웅크리고 오른팔 쫙!",     tier: 3, armL: .hip,      armR: .out,      lean: 1,  crouch: 2, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "superman_fly",        name: "슈퍼맨 날아가기",       cue: "몸 기울이고 한 팔 하늘로!",    tier: 3, armL: .diagUp,   armR: .diagDown, lean: -2, crouch: 0, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "limbo_arch",          name: "림보 깊은 스쿼트",      cue: "깊게 웅크리고 양팔 만세!",     tier: 3, armL: .vUp,      armR: .vUp,      lean: 0,  crouch: 2, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "elephant_left",       name: "코끼리 코 왼쪽 흔들기", cue: "코처럼 왼쪽으로 기울여!",      tier: 3, armL: .diagDown, armR: .crossIn,  lean: -2, crouch: 1, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "elephant_right",      name: "코끼리 코 오른쪽 흔들기", cue: "코처럼 오른쪽으로 기울여!",   tier: 3, armL: .crossIn,  armR: .diagDown, lean: 2,  crouch: 1, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: false),
+        WallPoseSpec(id: "star_jump",           name: "스타 점프!",            cue: "만세하며 별처럼 활짝 점프!",   tier: 3, armL: .vUp,      armR: .vUp,      lean: 0,  crouch: 0, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: true,  isCoopOnly: false),
+        WallPoseSpec(id: "coop_giant_heart",    name: "2P 합체 거대 하트 아치", cue: "둘이 손 모아 초대형 하트!",    tier: 3, armL: .head,     armR: .head,     lean: 0,  crouch: 0, legSpread: 1,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: true),
+        WallPoseSpec(id: "coop_highfive_tunnel", name: "2P 합체 하이파이브 터널", cue: "둘이 가운데서 높게 하이파이브!", tier: 3, armL: .vUp,   armR: .vUp,      lean: 0,  crouch: 0, legSpread: 0,  legLift: 0,  shiftX: 0,  isJump: false, isCoopOnly: true),
+    ]
+
+    private func buildWallSmashDeck() -> [WallRoundItem] {
+        let quiet = settings.quietMode
+        let soloPool = Self.wallPoseCatalog.filter { !$0.isCoopOnly && (!quiet || !$0.isJump) }
+        var t1 = soloPool.filter { $0.tier == 1 }.shuffled()
+        var t2 = soloPool.filter { $0.tier == 2 }.shuffled()
+        var t3 = soloPool.filter { $0.tier == 3 }.shuffled()
+        let coopPool = Self.wallPoseCatalog.filter { $0.isCoopOnly }.shuffled()
+
+        var usedIds = Set<String>()
+        func popPose(from pool: inout [WallPoseSpec], fallback: [WallPoseSpec]) -> WallPoseSpec {
+            if let idx = pool.firstIndex(where: { !usedIds.contains($0.id) }) {
+                let spec = pool.remove(at: idx)
+                usedIds.insert(spec.id)
+                return spec
+            }
+            if let hit = fallback.first(where: { !usedIds.contains($0.id) }) {
+                usedIds.insert(hit.id)
+                return hit
+            }
+            return soloPool.randomElement() ?? Self.wallPoseCatalog[0]
+        }
+
+        var deck: [WallRoundItem] = []
+        if settings.players == 2 {
+            // Benchmark Mixed 2P Mode: 5 Dual (65%) + 2 Relay (20%) + 1 Finale Co-op Arch (15%) = 8 walls!
+            let layout: [(WallRoundKind, Int, Int)] = [
+                (.dual2P, 1, 0),
+                (.dual2P, 1, 1),
+                (.relay2P(activePlayer: 0), 1, 0),
+                (.dual2P, 2, 1),
+                (.dual2P, 2, 1),
+                (.relay2P(activePlayer: 1), 2, 0),
+                (.dual2P, 3, 2),
+                (.coop2P, 3, 2),
+            ]
+            for (kind, tier, theme) in layout {
+                switch kind {
+                case .dual2P:
+                    let p1: WallPoseSpec
+                    let p2: WallPoseSpec
+                    if tier == 1 {
+                        p1 = popPose(from: &t1, fallback: soloPool)
+                        p2 = popPose(from: &t1, fallback: soloPool)
+                    } else if tier == 2 {
+                        p1 = popPose(from: &t2, fallback: soloPool)
+                        p2 = popPose(from: &t2, fallback: soloPool)
+                    } else {
+                        p1 = popPose(from: &t3, fallback: soloPool)
+                        p2 = popPose(from: &t3, fallback: soloPool)
+                    }
+                    deck.append(WallRoundItem(kind: .dual2P, poseP1: p1, poseP2: p2, themeIndex: theme))
+                case .relay2P(let activeP):
+                    let p = (tier == 1) ? popPose(from: &t1, fallback: soloPool) : popPose(from: &t2, fallback: soloPool)
+                    deck.append(WallRoundItem(kind: .relay2P(activePlayer: activeP), poseP1: p, poseP2: nil, themeIndex: theme))
+                case .coop2P:
+                    let coopSpec = coopPool.first ?? Self.wallPoseCatalog[Self.wallPoseCatalog.count - 1]
+                    deck.append(WallRoundItem(kind: .coop2P, poseP1: coopSpec, poseP2: coopSpec, themeIndex: 2))
+                case .single1P:
+                    let p = popPose(from: &t1, fallback: soloPool)
+                    deck.append(WallRoundItem(kind: .single1P, poseP1: p, poseP2: nil, themeIndex: theme))
+                }
+            }
+        } else {
+            // 1P Mode: 8 non-repeating random walls (Walls 1-3 Tier 1, Walls 4-6 Tier 2, Walls 7-8 Tier 3 Gold Fever)
+            for idx in 0..<8 {
+                let spec: WallPoseSpec
+                let theme: Int
+                if idx < 3 {
+                    spec = popPose(from: &t1, fallback: soloPool)
+                    theme = 0
+                } else if idx < 6 {
+                    spec = popPose(from: &t2, fallback: soloPool)
+                    theme = 1
+                } else {
+                    spec = popPose(from: &t3, fallback: soloPool)
+                    theme = 2
+                }
+                deck.append(WallRoundItem(kind: .single1P, poseP1: spec, poseP2: nil, themeIndex: theme))
+            }
+        }
+        return deck
+    }
+
+    /// Maps any of the 52 WallPoseSpecs into DancePuppetRig joint angles (0 extra PNGs needed!)
+    private func wallPoseToRigTarget(_ spec: WallPoseSpec) -> DanceRigPoseTarget {
+        func armAngle(_ pose: WallArmPose, isLeft: Bool) -> CGFloat {
+            let s: CGFloat = isLeft ? -1.0 : 1.0
+            switch pose {
+            case .up:       return s * 1.50
+            case .vUp:      return s * 1.26
+            case .diagUp:   return s * 1.15
+            case .out:      return s * 0.86
+            case .bentUp:   return s * 1.10
+            case .head:     return s * 1.38
+            case .diagDown: return s * 0.42
+            case .down:     return s * 0.08
+            case .hip:      return s * 0.30
+            case .bentDown: return s * 0.45
+            case .chest:    return -s * 0.32
+            case .crossIn:  return -s * 0.46
+            case .tuck:     return -s * 0.18
+            }
+        }
+
+        let bodyTilt = CGFloat(-spec.lean) * 0.16
+        let hopY: CGFloat = spec.isJump ? 0.14 : (spec.crouch == 2 ? -0.15 : (spec.crouch == 1 ? -0.08 : 0.0))
+        let squash: CGFloat = spec.isJump ? 0.85 : (spec.crouch == 2 ? -1.05 : (spec.crouch == 1 ? -0.55 : 0.0))
+
+        var legL: CGFloat = spec.legSpread > 0 ? -0.36 : (spec.legSpread < 0 ? 0.08 : -0.10)
+        var legR: CGFloat = spec.legSpread > 0 ? 0.36 : (spec.legSpread < 0 ? -0.08 : 0.10)
+        if spec.legLift < 0 { legL = -0.56 }
+        if spec.legLift > 0 { legR = 0.56 }
+
+        return DanceRigPoseTarget(
+            body: bodyTilt,
+            head: -bodyTilt * 0.4,
+            armL: armAngle(spec.armL, isLeft: true),
+            armR: armAngle(spec.armR, isLeft: false),
+            legL: legL,
+            legR: legR,
+            hopY: hopY,
+            squash: squash,
+            offsetX: CGFloat(spec.shiftX) * 0.18
+        )
+    }
+
+    /// 14-Joint Real-Time Parametric Pose Evaluator for all 52 Wall Smash Poses (kid-friendly tolerances!)
+    private func evaluateWallPose(_ p: PlayerPose, spec: WallPoseSpec) -> Bool {
+        let m = p.metrics
+        let torso = max(0.11, m.torsoH)
+        let shW = max(0.08, m.shoulderW)
+        let lHand = p.leftHand
+        let rHand = p.rightHand
+        let head = p.head
+        let cx = p.centerX
+
+        func armMatches(_ pose: WallArmPose, hand: CGPoint, shoulder: CGPoint, elbowAngle: CGFloat, isLeft: Bool) -> Bool {
+            let dyUp = shoulder.y - hand.y // positive when hand is ABOVE shoulder (top-left normalized coords)
+            let dxOut = isLeft ? (shoulder.x - hand.x) : (hand.x - shoulder.x) // positive when hand is OUTWARD
+            let dxCross = -dxOut
+            switch pose {
+            case .up:
+                return hand.y < head.y + torso * 0.12
+            case .vUp, .diagUp:
+                return dyUp > torso * 0.18 && dxOut > shW * 0.15
+            case .out:
+                return dxOut > shW * 0.42 && abs(dyUp) < torso * 0.52
+            case .down:
+                return hand.y > m.shoulderY + torso * 0.22 && abs(dxOut) < shW * 0.72
+            case .diagDown:
+                return hand.y > m.shoulderY + torso * 0.08 && dxOut > shW * 0.18
+            case .bentUp:
+                return dyUp > torso * 0.10 && (elbowAngle < 142 || hand.y < head.y + torso * 0.20)
+            case .bentDown:
+                return hand.y > m.shoulderY && (dxOut > shW * 0.20 || elbowAngle < 145)
+            case .hip:
+                return hand.y > m.shoulderY + torso * 0.22 && abs(hand.x - shoulder.x) < shW * 0.75
+            case .head:
+                return hand.y < head.y + torso * 0.25 && abs(hand.x - head.x) < shW * 1.15
+            case .chest, .tuck:
+                return abs(hand.x - cx) < shW * 0.78 && hand.y > head.y && hand.y < m.hipY + torso * 0.25
+            case .crossIn:
+                return dxCross > -shW * 0.10 && hand.y > head.y - torso * 0.10 && hand.y < m.hipY + torso * 0.25
+            }
+        }
+
+        let lOk = armMatches(spec.armL, hand: lHand, shoulder: m.lShoulder, elbowAngle: m.lElbowAngle, isLeft: true)
+        let rOk = armMatches(spec.armR, hand: rHand, shoulder: m.rShoulder, elbowAngle: m.rElbowAngle, isLeft: false)
+
+        // Check torso lean
+        let leanOk: Bool
+        if spec.lean < 0 {
+            leanOk = m.torsoLeanSigned < (spec.lean == -2 ? -0.10 : -0.05) || (lHand.y > rHand.y + torso * 0.14)
+        } else if spec.lean > 0 {
+            leanOk = m.torsoLeanSigned > (spec.lean == 2 ? 0.10 : 0.05) || (rHand.y > lHand.y + torso * 0.14)
+        } else {
+            leanOk = true
+        }
+
+        // Check crouch / squat
+        let crouchOk: Bool
+        if spec.crouch >= 2 {
+            crouchOk = m.isSquatting || p.head.y > 0.44 || (m.lKneeAngle < 148 || m.rKneeAngle < 148)
+        } else if spec.crouch == 1 {
+            crouchOk = m.isSquatting || p.head.y > 0.36 || (m.lKneeAngle < 162 || m.rKneeAngle < 162)
+        } else {
+            crouchOk = true
+        }
+
+        // Check leg spread / lift / dodge shift
+        let legOk: Bool
+        if spec.legLift != 0 {
+            legOk = m.footLift > torso * 0.10 || (m.lKneeAngle < 152 || m.rKneeAngle < 152) || (lOk && rOk)
+        } else if spec.legSpread > 0 {
+            legOk = (m.ankleSpan > shW * 0.85) || (m.lAnkleConf < 0.2 && m.rAnkleConf < 0.2)
+        } else {
+            legOk = true
+        }
+
+        let shiftOk: Bool
+        if spec.shiftX < 0 {
+            shiftOk = cx < 0.44
+        } else if spec.shiftX > 0 {
+            shiftOk = cx > 0.56
+        } else {
+            shiftOk = true
+        }
+
+        // Kid-friendly scoring: require primary criteria to pass cleanly
+        if spec.crouch >= 2 {
+            return crouchOk && (lOk || rOk)
+        }
+        if spec.shiftX != 0 {
+            return shiftOk
+        }
+        if abs(spec.lean) >= 2 {
+            return leanOk && (lOk || rOk)
+        }
+        return lOk && rOk && leanOk && crouchOk && legOk
+    }
+
+    private func evaluateWallCoopPose(players: [PlayerPose], spec: WallPoseSpec) -> Bool {
+        guard players.count >= 2 else {
+            if let p = players.first { return p.handsUp || evaluateWallPose(p, spec: spec) }
+            return false
+        }
+        let sorted = players.sorted { $0.centerX < $1.centerX }
+        let pL = sorted[0]
+        let pR = sorted[1]
+        if spec.id == "coop_giant_heart" {
+            let innerDist = hypot(pL.rightHand.x - pR.leftHand.x, pL.rightHand.y - pR.leftHand.y)
+            return (pL.handsUp && pR.handsUp) || innerDist < 0.26
+        } else {
+            // coop_highfive_tunnel
+            let innerDist = hypot(pL.rightHand.x - pR.leftHand.x, pL.rightHand.y - pR.leftHand.y)
+            let highEnough = min(pL.rightHand.y, pR.leftHand.y) < min(pL.head.y, pR.head.y) + 0.12
+            return (innerDist < 0.28 && highEnough) || (pL.handsUp && pR.handsUp)
+        }
+    }
+
+    // MARK: - 60fps Pre-Baked Open-Bottom Foam Wall SKTexture Generator (Called ONCE per wall, ZERO per-frame tessellation!)
+
+    /// Traces the parametric human cutout silhouette (with an OPEN-BOTTOM floor doorway going all the way past `wallH + 36`!)
+    private func drawParametricOpenBottomSilhouette(
+        in cg: CGContext,
+        spec: WallPoseSpec,
+        centerX cx: CGFloat,
+        wallH: CGFloat,
+        scale s: CGFloat,
+        expand: CGFloat
+    ) {
+        let shiftPx = CGFloat(spec.shiftX) * s * 0.26
+        let baseX = cx + shiftPx
+        let crouchDrop: CGFloat = spec.crouch == 2 ? s * 0.24 : (spec.crouch == 1 ? s * 0.12 : (spec.isJump ? -s * 0.08 : 0))
+        let leanRad = CGFloat(spec.lean) * 0.18
+
+        // Anchor pelvis relative to wall bottom so legs ALWAYS reach the floor!
+        let floorY = wallH + 34
+        let hipY = wallH - s * 0.42 + crouchDrop
+        let shoulderBaseY = hipY - s * 0.30
+        let headBaseY = shoulderBaseY - s * 0.18
+
+        func rot(_ pt: CGPoint, around origin: CGPoint, angle: CGFloat) -> CGPoint {
+            let dx = pt.x - origin.x
+            let dy = pt.y - origin.y
+            let c = cos(angle), sn = sin(angle)
+            return CGPoint(x: origin.x + dx * c - dy * sn, y: origin.y + dx * sn + dy * c)
+        }
+
+        let hipPt = CGPoint(x: baseX, y: hipY)
+        let shCenter = rot(CGPoint(x: baseX, y: shoulderBaseY), around: hipPt, angle: leanRad)
+        let headPt = rot(CGPoint(x: baseX, y: headBaseY), around: hipPt, angle: leanRad)
+
+        let shOff = s * 0.13
+        let lSh = rot(CGPoint(x: baseX - shOff, y: shoulderBaseY + s * 0.02), around: hipPt, angle: leanRad)
+        let rSh = rot(CGPoint(x: baseX + shOff, y: shoulderBaseY + s * 0.02), around: hipPt, angle: leanRad)
+
+        func armEndPoints(_ pose: WallArmPose, shoulder: CGPoint, isLeft: Bool) -> (CGPoint, CGPoint) {
+            let dir: CGFloat = isLeft ? -1.0 : 1.0
+            let uLen = s * 0.19
+            let fLen = s * 0.18
+            let elbowOff: CGPoint
+            let handOff: CGPoint
+            switch pose {
+            case .up:
+                elbowOff = CGPoint(x: dir * uLen * 0.20, y: -uLen * 0.96)
+                handOff  = CGPoint(x: dir * (uLen * 0.18), y: -(uLen + fLen) * 0.96)
+            case .vUp:
+                elbowOff = CGPoint(x: dir * uLen * 0.65, y: -uLen * 0.76)
+                handOff  = CGPoint(x: dir * (uLen + fLen) * 0.68, y: -(uLen + fLen) * 0.74)
+            case .diagUp:
+                elbowOff = CGPoint(x: dir * uLen * 0.78, y: -uLen * 0.62)
+                handOff  = CGPoint(x: dir * (uLen + fLen) * 0.80, y: -(uLen + fLen) * 0.60)
+            case .out:
+                elbowOff = CGPoint(x: dir * uLen * 0.98, y: -uLen * 0.05)
+                handOff  = CGPoint(x: dir * (uLen + fLen) * 0.98, y: -uLen * 0.08)
+            case .bentUp:
+                elbowOff = CGPoint(x: dir * uLen * 0.92, y: -uLen * 0.04)
+                handOff  = CGPoint(x: dir * uLen * 0.84, y: -fLen * 0.98)
+            case .bentDown:
+                elbowOff = CGPoint(x: dir * uLen * 0.92, y: uLen * 0.08)
+                handOff  = CGPoint(x: dir * uLen * 0.88, y: fLen * 0.95)
+            case .head:
+                elbowOff = CGPoint(x: dir * uLen * 0.84, y: -uLen * 0.62)
+                handOff  = CGPoint(x: dir * uLen * 0.18, y: -(uLen + fLen * 0.62))
+            case .diagDown:
+                elbowOff = CGPoint(x: dir * uLen * 0.65, y: uLen * 0.72)
+                handOff  = CGPoint(x: dir * (uLen + fLen) * 0.65, y: (uLen + fLen) * 0.72)
+            case .down:
+                elbowOff = CGPoint(x: dir * uLen * 0.22, y: uLen * 0.90)
+                handOff  = CGPoint(x: dir * uLen * 0.20, y: (uLen + fLen) * 0.88)
+            case .hip:
+                elbowOff = CGPoint(x: dir * uLen * 0.72, y: uLen * 0.45)
+                handOff  = CGPoint(x: dir * uLen * 0.22, y: uLen * 0.92)
+            case .chest, .tuck:
+                elbowOff = CGPoint(x: dir * uLen * 0.56, y: uLen * 0.45)
+                handOff  = CGPoint(x: dir * uLen * 0.08, y: uLen * 0.36)
+            case .crossIn:
+                elbowOff = CGPoint(x: -dir * uLen * 0.32, y: uLen * 0.34)
+                handOff  = CGPoint(x: -dir * uLen * 0.95, y: uLen * 0.10)
+            }
+            let ePt = rot(CGPoint(x: shoulder.x + elbowOff.x, y: shoulder.y + elbowOff.y), around: shoulder, angle: leanRad)
+            let hPt = rot(CGPoint(x: shoulder.x + handOff.x, y: shoulder.y + handOff.y), around: shoulder, angle: leanRad)
+            return (ePt, hPt)
+        }
+
+        let (lElb, lHnd) = armEndPoints(spec.armL, shoulder: lSh, isLeft: true)
+        let (rElb, rHnd) = armEndPoints(spec.armR, shoulder: rSh, isLeft: false)
+
+        let legSpreadPx: CGFloat = spec.legSpread > 0 ? s * 0.25 : (spec.legSpread < 0 ? s * 0.08 : s * 0.14)
+        let lFootPt = CGPoint(x: baseX - legSpreadPx, y: spec.legLift < 0 ? (hipY + s * 0.14) : floorY)
+        let rFootPt = CGPoint(x: baseX + legSpreadPx, y: spec.legLift > 0 ? (hipY + s * 0.14) : floorY)
+
+        cg.setLineCap(.round)
+        cg.setLineJoin(.round)
+
+        // 1) Open-bottom floor doorway trapezoid from pelvis/legs all the way down past wallH!
+        let doorTopW = s * 0.17 + expand
+        let doorBotL = (spec.legLift < 0 ? (baseX - s * 0.12) : (lFootPt.x - s * 0.085)) - expand
+        let doorBotR = (spec.legLift > 0 ? (baseX + s * 0.12) : (rFootPt.x + s * 0.085)) + expand
+        let doorPath = CGMutablePath()
+        doorPath.move(to: CGPoint(x: doorBotL, y: floorY))
+        doorPath.addLine(to: CGPoint(x: baseX - doorTopW, y: hipY - s * 0.04))
+        doorPath.addLine(to: CGPoint(x: baseX + doorTopW, y: hipY - s * 0.04))
+        doorPath.addLine(to: CGPoint(x: doorBotR, y: floorY))
+        doorPath.closeSubpath()
+        cg.addPath(doorPath)
+        cg.fillPath()
+
+        // 2) Raised leg (Flamingo / Ballerina)
+        if spec.legLift < 0 {
+            cg.setLineWidth(s * 0.15 + expand * 2)
+            cg.move(to: CGPoint(x: baseX - s * 0.08, y: hipY))
+            cg.addLine(to: CGPoint(x: baseX - s * 0.28, y: hipY + s * 0.08))
+            cg.addLine(to: lFootPt)
+            cg.strokePath()
+        } else if spec.legLift > 0 {
+            cg.setLineWidth(s * 0.15 + expand * 2)
+            cg.move(to: CGPoint(x: baseX + s * 0.08, y: hipY))
+            cg.addLine(to: CGPoint(x: baseX + s * 0.28, y: hipY + s * 0.08))
+            cg.addLine(to: rFootPt)
+            cg.strokePath()
+        }
+
+        // 3) Torso thick capsule
+        cg.setLineWidth(s * 0.28 + expand * 2)
+        cg.move(to: hipPt)
+        cg.addLine(to: shCenter)
+        cg.strokePath()
+
+        // 4) Head circle
+        let headR = s * 0.135 + expand
+        cg.fillEllipse(in: CGRect(x: headPt.x - headR, y: headPt.y - headR, width: headR * 2, height: headR * 2))
+
+        // 5) Arms thick capsules
+        cg.setLineWidth(s * 0.135 + expand * 2)
+        cg.move(to: lSh)
+        cg.addLine(to: lElb)
+        cg.addLine(to: lHnd)
+        cg.strokePath()
+
+        cg.move(to: rSh)
+        cg.addLine(to: rElb)
+        cg.addLine(to: rHnd)
+        cg.strokePath()
+    }
+
+    private func drawCoopGiantArchCutout(in cg: CGContext, wallW: CGFloat, wallH: CGFloat, expand: CGFloat) {
+        let cx = wallW * 0.5
+        let floorY = wallH + 34
+        let archW = wallW * 0.34 + expand
+        let archTopY = wallH * 0.16 - expand
+        let shoulderY = wallH * 0.44
+
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: cx - archW, y: floorY))
+        path.addLine(to: CGPoint(x: cx - archW * 0.94, y: shoulderY))
+        path.addQuadCurve(to: CGPoint(x: cx - archW * 0.36, y: archTopY), control: CGPoint(x: cx - archW * 0.96, y: archTopY))
+        path.addQuadCurve(to: CGPoint(x: cx, y: archTopY + 34), control: CGPoint(x: cx - archW * 0.12, y: archTopY))
+        path.addQuadCurve(to: CGPoint(x: cx + archW * 0.36, y: archTopY), control: CGPoint(x: cx + archW * 0.12, y: archTopY))
+        path.addQuadCurve(to: CGPoint(x: cx + archW * 0.94, y: shoulderY), control: CGPoint(x: cx + archW * 0.96, y: archTopY))
+        path.addLine(to: CGPoint(x: cx + archW, y: floorY))
+        path.closeSubpath()
+        cg.addPath(path)
+        cg.fillPath()
+    }
+
+    private func bakeSingleWallTexture(item: WallRoundItem, matched: Bool) -> SKTexture {
+        let isDual: Bool
+        if case .dual2P = item.kind { isDual = true } else { isDual = false }
+        let isCoop: Bool
+        if case .coop2P = item.kind { isCoop = true } else { isCoop = false }
+
+        let texW: CGFloat = isDual ? 760 : 640
+        let texH: CGFloat = isDual ? 410 : 430
+        let sz = CGSize(width: texW, height: texH)
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = false
+
+        let img = UIGraphicsImageRenderer(size: sz, format: format).image { ctx in
+            let cg = ctx.cgContext
+            let padX: CGFloat = 14
+            let padTop: CGFloat = 16
+            let wallRect = CGRect(x: padX, y: padTop, width: texW - padX * 2, height: texH - padTop)
+            let wallPath = UIBezierPath(
+                roundedRect: wallRect,
+                byRoundingCorners: [.topLeft, .topRight, .bottomLeft, .bottomRight],
+                cornerRadii: CGSize(width: 34, height: 34)
+            )
+
+            // 1) Clip to 3D puffy foam wall body
+            cg.saveGState()
+            cg.addPath(wallPath.cgPath)
+            cg.clip()
+
+            if item.themeIndex == 1 || isDual {
+                // Rainbow 3D Puffy Horizontal Foam Tubes (Mockup 2 & 3!)
+                let stripes: [(UIColor, UIColor)] = [
+                    (UIColor(red: 0.93, green: 0.65, blue: 0.89, alpha: 1), UIColor(red: 0.82, green: 0.48, blue: 0.78, alpha: 1)),
+                    (UIColor(red: 1.00, green: 0.62, blue: 0.66, alpha: 1), UIColor(red: 0.93, green: 0.45, blue: 0.52, alpha: 1)),
+                    (UIColor(red: 1.00, green: 0.79, blue: 0.50, alpha: 1), UIColor(red: 0.96, green: 0.65, blue: 0.34, alpha: 1)),
+                    (UIColor(red: 1.00, green: 0.94, blue: 0.58, alpha: 1), UIColor(red: 0.95, green: 0.82, blue: 0.36, alpha: 1)),
+                    (UIColor(red: 0.68, green: 0.94, blue: 0.74, alpha: 1), UIColor(red: 0.48, green: 0.82, blue: 0.58, alpha: 1)),
+                    (UIColor(red: 0.62, green: 0.88, blue: 0.98, alpha: 1), UIColor(red: 0.44, green: 0.74, blue: 0.92, alpha: 1)),
+                    (UIColor(red: 0.78, green: 0.72, blue: 0.98, alpha: 1), UIColor(red: 0.62, green: 0.54, blue: 0.88, alpha: 1)),
+                ]
+                let bandH = wallRect.height / CGFloat(stripes.count)
+                for (i, (topC, botC)) in stripes.enumerated() {
+                    let y0 = wallRect.minY + CGFloat(i) * bandH
+                    let cols = [topC.cgColor, botC.cgColor] as CFArray
+                    if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: cols, locations: [0, 1]) {
+                        cg.drawLinearGradient(g, start: CGPoint(x: 0, y: y0), end: CGPoint(x: 0, y: y0 + bandH), options: [])
+                    }
+                    cg.setFillColor(UIColor.white.withAlphaComponent(0.24).cgColor)
+                    cg.fill(CGRect(x: wallRect.minX, y: y0 + 2, width: wallRect.width, height: 6))
+                }
+            } else if item.themeIndex == 2 {
+                // Tier 3 Golden Fever Wall!
+                let cols = [
+                    UIColor(red: 1.0, green: 0.91, blue: 0.45, alpha: 1).cgColor,
+                    UIColor(red: 1.0, green: 0.75, blue: 0.16, alpha: 1).cgColor,
+                    UIColor(red: 0.94, green: 0.56, blue: 0.08, alpha: 1).cgColor,
+                ] as CFArray
+                if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: cols, locations: [0, 0.55, 1]) {
+                    cg.drawLinearGradient(g, start: CGPoint(x: 0, y: wallRect.minY), end: CGPoint(x: 0, y: wallRect.maxY), options: [])
+                }
+            } else {
+                // Theme 0: Soft Pastel Sky-Blue Top 66% + Sunny Butter-Yellow Lower 34% (Mockup 1!)
+                let splitY = wallRect.minY + wallRect.height * 0.66
+                let skyCols = [
+                    UIColor(red: 0.58, green: 0.86, blue: 0.99, alpha: 1).cgColor,
+                    UIColor(red: 0.42, green: 0.77, blue: 0.96, alpha: 1).cgColor,
+                ] as CFArray
+                if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: skyCols, locations: [0, 1]) {
+                    cg.drawLinearGradient(g, start: CGPoint(x: 0, y: wallRect.minY), end: CGPoint(x: 0, y: splitY), options: [])
+                }
+                let yelCols = [
+                    UIColor(red: 1.00, green: 0.92, blue: 0.46, alpha: 1).cgColor,
+                    UIColor(red: 0.98, green: 0.81, blue: 0.25, alpha: 1).cgColor,
+                ] as CFArray
+                if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: yelCols, locations: [0, 1]) {
+                    cg.drawLinearGradient(g, start: CGPoint(x: 0, y: splitY), end: CGPoint(x: 0, y: wallRect.maxY), options: [])
+                }
+                // Subtle puffy seam line between sky and yellow foam blocks
+                cg.setFillColor(UIColor(red: 0.20, green: 0.44, blue: 0.62, alpha: 0.16).cgColor)
+                cg.fill(CGRect(x: wallRect.minX, y: splitY - 2, width: wallRect.width, height: 4))
+            }
+
+            // Soft puffy specular top highlight & outer bevel shadow
+            cg.setFillColor(UIColor.white.withAlphaComponent(0.28).cgColor)
+            cg.fill(CGRect(x: wallRect.minX + 14, y: wallRect.minY + 8, width: wallRect.width - 28, height: 14))
+
+            // 2) Cute 3D Gold Stars on safe wall margins (Mockup 2!)
+            let starPositions: [CGPoint] = isDual
+                ? [CGPoint(x: 64, y: 76), CGPoint(x: texW - 64, y: 76), CGPoint(x: texW * 0.5, y: 72), CGPoint(x: 60, y: 240), CGPoint(x: texW - 60, y: 240)]
+                : [CGPoint(x: 78, y: 88), CGPoint(x: texW - 78, y: 88), CGPoint(x: 68, y: 225), CGPoint(x: texW - 68, y: 225), CGPoint(x: 112, y: 345), CGPoint(x: texW - 112, y: 345)]
+            for sp in starPositions {
+                let stPath = makeStarPath(points: 5, outerRadius: 20, innerRadius: 9.5)
+                cg.saveGState()
+                cg.translateBy(x: sp.x, y: sp.y)
+                cg.setFillColor(UIColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 0.96).cgColor)
+                cg.setStrokeColor(UIColor(red: 0.82, green: 0.52, blue: 0.04, alpha: 0.95).cgColor)
+                cg.setLineWidth(3.0)
+                cg.addPath(stPath)
+                cg.drawPath(using: .fillStroke)
+                cg.restoreGState()
+            }
+
+            // 3) Glowing Rim around the Open-Bottom Cutout(s) (stops cleanly at floor because clipped to wallPath!)
+            let neonMint = UIColor(red: 0.13, green: 1.0, blue: 0.53, alpha: 1.0) // #22FF88
+            let goldRim  = UIColor(red: 1.0, green: 0.86, blue: 0.28, alpha: 1.0)
+            let p1Mint   = UIColor(red: 0.26, green: 0.96, blue: 0.85, alpha: 1.0)
+            let p2Coral  = UIColor(red: 1.0, green: 0.50, blue: 0.54, alpha: 1.0)
+
+            let silhouetteScale: CGFloat = isDual ? 305 : 355
+
+            func paintRim(spec: WallPoseSpec, cx: CGFloat, rimColor: UIColor) {
+                let outerGlow = rimColor.withAlphaComponent(0.38).cgColor
+                cg.setFillColor(outerGlow)
+                cg.setStrokeColor(outerGlow)
+                drawParametricOpenBottomSilhouette(in: cg, spec: spec, centerX: cx, wallH: texH, scale: silhouetteScale, expand: 16)
+
+                let midRim = rimColor.withAlphaComponent(0.96).cgColor
+                cg.setFillColor(midRim)
+                cg.setStrokeColor(midRim)
+                drawParametricOpenBottomSilhouette(in: cg, spec: spec, centerX: cx, wallH: texH, scale: silhouetteScale, expand: 8)
+
+                let innerCore = UIColor.white.withAlphaComponent(0.88).cgColor
+                cg.setFillColor(innerCore)
+                cg.setStrokeColor(innerCore)
+                drawParametricOpenBottomSilhouette(in: cg, spec: spec, centerX: cx, wallH: texH, scale: silhouetteScale, expand: 3.5)
+            }
+
+            if isCoop {
+                let rimCol = matched ? neonMint : UIColor(red: 1.0, green: 0.45, blue: 0.68, alpha: 1.0)
+                let c1 = rimCol.withAlphaComponent(0.40).cgColor
+                cg.setFillColor(c1); cg.setStrokeColor(c1)
+                drawCoopGiantArchCutout(in: cg, wallW: texW, wallH: texH, expand: 16)
+                let c2 = rimCol.withAlphaComponent(0.96).cgColor
+                cg.setFillColor(c2); cg.setStrokeColor(c2)
+                drawCoopGiantArchCutout(in: cg, wallW: texW, wallH: texH, expand: 8)
+                let c3 = UIColor.white.withAlphaComponent(0.88).cgColor
+                cg.setFillColor(c3); cg.setStrokeColor(c3)
+                drawCoopGiantArchCutout(in: cg, wallW: texW, wallH: texH, expand: 3.5)
+            } else if isDual, let p2 = item.poseP2 {
+                paintRim(spec: item.poseP1, cx: texW * 0.28, rimColor: matched ? neonMint : p1Mint)
+                paintRim(spec: p2, cx: texW * 0.72, rimColor: matched ? neonMint : p2Coral)
+            } else {
+                paintRim(spec: item.poseP1, cx: texW * 0.50, rimColor: matched ? neonMint : goldRim)
+            }
+
+            // 4) PUNCH OUT the 100% Transparent Open-Bottom Floor Cutout (extends all the way past bottom edge!)
+            cg.setBlendMode(.clear)
+            cg.setFillColor(UIColor.clear.cgColor)
+            cg.setStrokeColor(UIColor.clear.cgColor)
+            if isCoop {
+                drawCoopGiantArchCutout(in: cg, wallW: texW, wallH: texH, expand: 0)
+            } else if isDual, let p2 = item.poseP2 {
+                drawParametricOpenBottomSilhouette(in: cg, spec: item.poseP1, centerX: texW * 0.28, wallH: texH, scale: silhouetteScale, expand: 0)
+                drawParametricOpenBottomSilhouette(in: cg, spec: p2, centerX: texW * 0.72, wallH: texH, scale: silhouetteScale, expand: 0)
+            } else {
+                drawParametricOpenBottomSilhouette(in: cg, spec: item.poseP1, centerX: texW * 0.50, wallH: texH, scale: silhouetteScale, expand: 0)
+            }
+            cg.setBlendMode(.normal)
+            cg.restoreGState()
+
+            // 5) Crisp outer wall edge border (top & sides only — bottom stays open at cutout!)
+            if isDual {
+                // Draw cute P1 / P2 floating badges above each cutout (Mockup 3!)
+                let badges: [(String, CGFloat, UIColor)] = [
+                    ("P1", texW * 0.28, UIColor(red: 0.22, green: 0.84, blue: 0.78, alpha: 1)),
+                    ("P2", texW * 0.72, UIColor(red: 1.00, green: 0.46, blue: 0.50, alpha: 1)),
+                ]
+                for (lbl, bx, col) in badges {
+                    let rect = CGRect(x: bx - 34, y: 20, width: 68, height: 34)
+                    let pill = UIBezierPath(roundedRect: rect, cornerRadius: 17)
+                    col.setFill()
+                    pill.fill()
+                    UIColor.white.setStroke()
+                    pill.lineWidth = 3.5
+                    pill.stroke()
+                    let attr = AppFont.stickerAttributedText(lbl, fontSize: 22, strokeColor: UIColor(red: 0.10, green: 0.18, blue: 0.28, alpha: 1), strokeWidth: 4.0)
+                    let textSz = attr.size()
+                    attr.draw(at: CGPoint(x: rect.midX - textSz.width * 0.5, y: rect.midY - textSz.height * 0.5))
+                }
+            }
+        }
+        return SKTexture(image: img)
+    }
+
+    private func bakeWallTextures(for item: WallRoundItem) {
+        wallNormalTex = bakeSingleWallTexture(item: item, matched: false)
+        wallMatchedTex = bakeSingleWallTexture(item: item, matched: true)
+        wallLastFitTextureFlag = false
+        if let sp = wallSprite, let tex = wallNormalTex {
+            sp.texture = tex
+            applyFullViewportWallSize(sp, tex: tex)
+        }
+    }
+
+    /// Sizes `wallSprite` at scale 1.0 to fill 106% of the entire screen while preserving aspect ratio (zero distortion, full-screen coverage at impact!).
+    private func applyFullViewportWallSize(_ sp: SKSpriteNode, tex: SKTexture) {
+        let texW = max(1.0, tex.size().width)
+        let texH = max(1.0, tex.size().height)
+        let coverScale = max((size.width * 1.06) / texW, (size.height * 1.06) / texH)
+        sp.size = CGSize(width: texW * coverScale, height: texH * coverScale)
+    }
+
+    /// Pre-bakes the 3D perspective glowing studio runway ONCE per size/mode (ZERO per-frame tessellation!)
+    private func bakeWallRunwayTexture(size sz: CGSize, dual: Bool) -> SKTexture {
+        let rw = max(320, sz.width)
+        let rh = max(90, sz.height * 0.34)
+        let texSz = CGSize(width: rw, height: rh)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = false
+
+        let img = UIGraphicsImageRenderer(size: texSz, format: format).image { ctx in
+            let cg = ctx.cgContext
+
+            func drawLane(topCenterX: CGFloat, botCenterX: CGFloat, topW: CGFloat, botW: CGFloat, tint: UIColor) {
+                let p = CGMutablePath()
+                p.move(to: CGPoint(x: topCenterX - topW * 0.5, y: 0))
+                p.addLine(to: CGPoint(x: topCenterX + topW * 0.5, y: 0))
+                p.addLine(to: CGPoint(x: botCenterX + botW * 0.5, y: rh))
+                p.addLine(to: CGPoint(x: botCenterX - botW * 0.5, y: rh))
+                p.closeSubpath()
+
+                cg.saveGState()
+                cg.addPath(p)
+                cg.clip()
+                let cols = [
+                    tint.withAlphaComponent(0.46).cgColor,
+                    tint.withAlphaComponent(0.18).cgColor,
+                    tint.withAlphaComponent(0.05).cgColor,
+                ] as CFArray
+                if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: cols, locations: [0, 0.55, 1]) {
+                    cg.drawLinearGradient(g, start: CGPoint(x: 0, y: 0), end: CGPoint(x: 0, y: rh), options: [])
+                }
+
+                // Glowing perspective chevron arrows along floor runway (Mockup 1!)
+                cg.setStrokeColor(UIColor.white.withAlphaComponent(0.62).cgColor)
+                cg.setLineWidth(4.5)
+                cg.setLineCap(.round)
+                cg.setLineJoin(.round)
+                for i in 0..<4 {
+                    let frac = (CGFloat(i) + 0.55) / 4.2
+                    let cy = frac * rh
+                    let cx = topCenterX + (botCenterX - topCenterX) * frac
+                    let hw = (topW + (botW - topW) * frac) * 0.20
+                    let ch: CGFloat = 10 + frac * 14
+                    cg.move(to: CGPoint(x: cx - hw, y: cy - ch * 0.45))
+                    cg.addLine(to: CGPoint(x: cx, y: cy + ch * 0.55))
+                    cg.addLine(to: CGPoint(x: cx + hw, y: cy - ch * 0.45))
+                    cg.strokePath()
+                }
+                cg.restoreGState()
+
+                // Glowing left & right side rails
+                cg.setStrokeColor(tint.withAlphaComponent(0.92).cgColor)
+                cg.setLineWidth(6.0)
+                cg.move(to: CGPoint(x: topCenterX - topW * 0.5, y: 0))
+                cg.addLine(to: CGPoint(x: botCenterX - botW * 0.5, y: rh))
+                cg.move(to: CGPoint(x: topCenterX + topW * 0.5, y: 0))
+                cg.addLine(to: CGPoint(x: botCenterX + botW * 0.5, y: rh))
+                cg.strokePath()
+
+                cg.setStrokeColor(UIColor.white.withAlphaComponent(0.85).cgColor)
+                cg.setLineWidth(2.4)
+                cg.move(to: CGPoint(x: topCenterX - topW * 0.5, y: 0))
+                cg.addLine(to: CGPoint(x: botCenterX - botW * 0.5, y: rh))
+                cg.move(to: CGPoint(x: topCenterX + topW * 0.5, y: 0))
+                cg.addLine(to: CGPoint(x: botCenterX + botW * 0.5, y: rh))
+                cg.strokePath()
+            }
+
+            if dual {
+                drawLane(
+                    topCenterX: rw * 0.36, botCenterX: rw * 0.25,
+                    topW: rw * 0.14, botW: rw * 0.34,
+                    tint: UIColor(red: 0.24, green: 0.94, blue: 0.84, alpha: 1)
+                )
+                drawLane(
+                    topCenterX: rw * 0.64, botCenterX: rw * 0.75,
+                    topW: rw * 0.14, botW: rw * 0.34,
+                    tint: UIColor(red: 1.00, green: 0.48, blue: 0.52, alpha: 1)
+                )
+            } else {
+                drawLane(
+                    topCenterX: rw * 0.50, botCenterX: rw * 0.50,
+                    topW: rw * 0.26, botW: rw * 0.62,
+                    tint: UIColor(red: 0.44, green: 0.84, blue: 1.00, alpha: 1)
+                )
+            }
+        }
+        return SKTexture(image: img)
+    }
+
+    /// Pre-bakes anime-style pastel rainbow speed lines ONCE for Step 2 Wall Rush (Mockup 2!)
+    private func bakeWallSpeedLinesTexture(size sz: CGSize) -> SKTexture {
+        let w = max(320, sz.width)
+        let h = max(200, sz.height)
+        let texSz = CGSize(width: w, height: h)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = false
+
+        let img = UIGraphicsImageRenderer(size: texSz, format: format).image { ctx in
+            let cg = ctx.cgContext
+            let cx = w * 0.5
+            let cy = h * 0.5
+            let maxR = hypot(cx, cy) * 1.08
+            let lineColors: [UIColor] = [
+                .white,
+                UIColor(red: 1.0, green: 0.86, blue: 0.32, alpha: 0.95),
+                UIColor(red: 0.38, green: 0.95, blue: 0.88, alpha: 0.95),
+                UIColor(red: 1.0, green: 0.58, blue: 0.74, alpha: 0.95),
+            ]
+            let count = 44
+            for i in 0..<count {
+                let ang = CGFloat(i) * (.pi * 2.0 / CGFloat(count)) + (i % 2 == 0 ? 0.02 : -0.02)
+                let innerR = maxR * (i % 3 == 0 ? 0.52 : 0.62)
+                let p0 = CGPoint(x: cx + cos(ang) * innerR, y: cy + sin(ang) * innerR)
+                let p1 = CGPoint(x: cx + cos(ang) * maxR, y: cy + sin(ang) * maxR)
+                cg.setStrokeColor(lineColors[i % lineColors.count].withAlphaComponent(0.72).cgColor)
+                cg.setLineWidth(i % 2 == 0 ? 5.5 : 3.2)
+                cg.setLineCap(.round)
+                cg.move(to: p0)
+                cg.addLine(to: p1)
+                cg.strokePath()
+            }
+        }
+        return SKTexture(image: img)
+    }
+
+    private func makeWallHintCard(isP2: Bool) -> (SKNode, SKShapeNode, SKLabelNode, DancePuppetRig) {
+        let root = SKNode()
+        root.zPosition = 28
+
+        let radius: CGFloat = 52
+        let bg = SKShapeNode(circleOfRadius: radius)
+        bg.fillColor = UIColor(red: 1.0, green: 0.97, blue: 0.88, alpha: 0.96)
+        bg.strokeColor = isP2
+            ? UIColor(red: 1.0, green: 0.50, blue: 0.54, alpha: 1.0)
+            : UIColor(red: 0.25, green: 0.86, blue: 0.80, alpha: 1.0)
+        bg.lineWidth = 4.5
+        root.addChild(bg)
+
+        let ring = SKShapeNode(circleOfRadius: radius + 4)
+        ring.fillColor = .clear
+        ring.strokeColor = UIColor.white.withAlphaComponent(0.92)
+        ring.lineWidth = 3.0
+        root.addChild(ring)
+
+        let charId = isP2 ? "popo" : "momo"
+        let rig = DancePuppetRig(
+            characterId: charId,
+            baseSize: radius * 1.48,
+            phaseOffset: isP2 ? 1.4 : 0.0,
+            textures: textures,
+            fallbackTexture: textures[charId]
+        )
+        rig.root.position = CGPoint(x: 0, y: -4)
+        rig.root.zPosition = 2
+        root.addChild(rig.root)
+
+        let tagBg = SKShapeNode(rectOf: CGSize(width: 112, height: 24), cornerRadius: 12)
+        tagBg.fillColor = isP2
+            ? UIColor(red: 1.0, green: 0.46, blue: 0.50, alpha: 0.96)
+            : UIColor(red: 0.20, green: 0.78, blue: 0.74, alpha: 0.96)
+        tagBg.strokeColor = .white
+        tagBg.lineWidth = 2.2
+        tagBg.position = CGPoint(x: 0, y: -radius - 6)
+        tagBg.zPosition = 4
+        root.addChild(tagBg)
+
+        let titleLbl = SKLabelNode()
+        titleLbl.verticalAlignmentMode = .center
+        titleLbl.horizontalAlignmentMode = .center
+        titleLbl.position = CGPoint(x: 0, y: -radius - 6)
+        titleLbl.zPosition = 5
+        setStickerLabel(titleLbl, text: isP2 ? "P2 포즈" : "P1 포즈", fontSize: 13.5, strokeColor: UIColor(red: 0.10, green: 0.18, blue: 0.28, alpha: 1), strokeWidth: 4.0)
+        root.addChild(titleLbl)
+
+        return (root, ring, titleLbl, rig)
+    }
+
+    private func setupWallSmashGame() {
+        wallDeck = buildWallSmashDeck()
+        wallIndex = 0
+        wallPhase = .countdown
+        wallPhaseTimer = 5.0
+        wallLastCountdownSec = 6
+        wallCombo = 0
+        wallMaxCombo = 0
+        wallPassCount = 0
+        wallFitP1 = false
+        wallFitP2 = false
+        wallFitGraceP1 = 0
+        wallFitGraceP2 = 0
+        wallRushMatchedP1 = false
+        wallRushMatchedP2 = false
+
+        // 1) Pre-baked 3D Perspective Glowing Studio Runway (Z=8)
+        let firstDual: Bool
+        if let first = wallDeck.first, case .dual2P = first.kind { firstDual = true } else { firstDual = false }
+        wallRunwayDualMode = firstDual
+        wallLastRunwaySize = size
+        let runwayTex = bakeWallRunwayTexture(size: size, dual: firstDual)
+        let runway = SKSpriteNode(texture: runwayTex)
+        runway.anchorPoint = CGPoint(x: 0.5, y: 0.0)
+        runway.position = CGPoint(x: size.width * 0.5, y: 0)
+        runway.size = CGSize(width: size.width, height: size.height * 0.34)
+        runway.zPosition = 8
+        gameLayer.addChild(runway)
+        wallRunwaySprite = runway
+
+        // 2) Pre-baked Single-Draw-Call Open-Bottom Foam Wall SKSpriteNode (Z=14, CENTER-ANCHORED so wall expands from screen center to 100% full-viewport!)
+        let wallSp = SKSpriteNode()
+        wallSp.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        wallSp.zPosition = 14
+        gameLayer.addChild(wallSp)
+        wallSprite = wallSp
+
+        // 3) Pre-baked Radial Speed Lines overlay (Z=24, hidden until Rush!)
+        wallSpeedLinesSize = size
+        let speedSp = SKSpriteNode(texture: bakeWallSpeedLinesTexture(size: size))
+        speedSp.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+        speedSp.size = size
+        speedSp.alpha = 0
+        speedSp.zPosition = 24
+        gameLayer.addChild(speedSp)
+        wallSpeedLinesSprite = speedSp
+
+        // 4) Organic Nintendo Body Silhouettes (Z=20, in front of wall so kids see themselves inside cutout!)
+        wallSilhouetteRigs.removeAll()
+        for _ in 0..<2 {
+            let rig = makeOrganicSilhouetteRig()
+            gameLayer.addChild(rig.root)
+            wallSilhouetteRigs.append(rig)
+        }
+
+        // 5) Top-Center Sky-Blue/Gold Pill Banner + Pose Cue Sub-Pill (Mockup 1 & 3!)
+        let bannerBg = SKShapeNode(rectOf: CGSize(width: 390, height: 42), cornerRadius: 21)
+        bannerBg.fillColor = UIColor(red: 0.16, green: 0.66, blue: 0.96, alpha: 0.95)
+        bannerBg.strokeColor = UIColor.white.withAlphaComponent(0.95)
+        bannerBg.lineWidth = 3.6
+        bannerBg.zPosition = 32
+        gameLayer.addChild(bannerBg)
+        wallBannerBg = bannerBg
+
+        let bannerLbl = SKLabelNode()
+        bannerLbl.verticalAlignmentMode = .center
+        bannerLbl.horizontalAlignmentMode = .center
+        bannerLbl.zPosition = 33
+        gameLayer.addChild(bannerLbl)
+        wallBannerLbl = bannerLbl
+
+        let subBg = SKShapeNode(rectOf: CGSize(width: 276, height: 28), cornerRadius: 14)
+        subBg.fillColor = UIColor(red: 0.08, green: 0.14, blue: 0.24, alpha: 0.78)
+        subBg.strokeColor = UIColor.white.withAlphaComponent(0.50)
+        subBg.lineWidth = 1.8
+        subBg.zPosition = 32
+        gameLayer.addChild(subBg)
+        wallSubPillBg = subBg
+
+        let subLbl = SKLabelNode()
+        subLbl.verticalAlignmentMode = .center
+        subLbl.horizontalAlignmentMode = .center
+        subLbl.zPosition = 33
+        gameLayer.addChild(subLbl)
+        wallSubPillLbl = subLbl
+
+        // 6) Huge 3D Golden Countdown Circle ("5".."1", Mockup 1!)
+        let cdCircle = SKShapeNode(circleOfRadius: 42)
+        cdCircle.fillColor = UIColor(red: 1.0, green: 0.78, blue: 0.10, alpha: 0.98)
+        cdCircle.strokeColor = UIColor(red: 0.85, green: 0.45, blue: 0.0, alpha: 1.0)
+        cdCircle.lineWidth = 5.0
+        cdCircle.zPosition = 34
+        let innerRing = SKShapeNode(circleOfRadius: 34)
+        innerRing.fillColor = .clear
+        innerRing.strokeColor = UIColor.white.withAlphaComponent(0.55)
+        innerRing.lineWidth = 2.5
+        cdCircle.addChild(innerRing)
+        gameLayer.addChild(cdCircle)
+        wallCountdownCircle = cdCircle
+
+        let cdLbl = SKLabelNode()
+        cdLbl.verticalAlignmentMode = .center
+        cdLbl.horizontalAlignmentMode = .center
+        cdLbl.zPosition = 35
+        gameLayer.addChild(cdLbl)
+        wallCountdownLbl = cdLbl
+
+        // 7) Top-Right Live Combo Pill (below Score Pill)
+        let cPill = SKShapeNode(rectOf: CGSize(width: 142, height: 34), cornerRadius: 17)
+        cPill.fillColor = UIColor(red: 1.0, green: 0.45, blue: 0.12, alpha: 0.96)
+        cPill.strokeColor = UIColor(red: 1.0, green: 0.95, blue: 0.72, alpha: 0.96)
+        cPill.lineWidth = 3.0
+        cPill.zPosition = 33
+        cPill.isHidden = true
+        gameLayer.addChild(cPill)
+        wallComboPill = cPill
+
+        let cLbl = SKLabelNode()
+        cLbl.verticalAlignmentMode = .center
+        cLbl.horizontalAlignmentMode = .center
+        cLbl.zPosition = 34
+        cLbl.isHidden = true
+        gameLayer.addChild(cLbl)
+        wallComboLbl = cLbl
+
+        // 8) Bottom-Left Momo & Bottom-Right Popo Warm Cream Circular Live 6-Part Puppet Hint Cards!
+        let (card1, ring1, lbl1, momoRig) = makeWallHintCard(isP2: false)
+        gameLayer.addChild(card1)
+        wallHintCardP1 = card1
+        wallHintRingP1 = ring1
+        wallHintTitleP1 = lbl1
+        wallMomoRig = momoRig
+
+        let (card2, ring2, lbl2, popoRig) = makeWallHintCard(isP2: true)
+        card2.isHidden = (settings.players < 2)
+        gameLayer.addChild(card2)
+        wallHintCardP2 = card2
+        wallHintRingP2 = ring2
+        wallHintTitleP2 = lbl2
+        wallPopoRig = popoRig
+
+        if let first = wallDeck.first {
+            bakeWallTextures(for: first)
+        }
+    }
+
+    private func triggerWallPolaroidCapture(item: WallRoundItem, players: [PlayerPose]) {
+        SoundEngine.shared.playShutter()
+        flashNode.size = size
+        flashNode.color = .white
+        flashNode.alpha = 0.58
+        flashNode.removeAllActions()
+        flashNode.run(.fadeOut(withDuration: 0.22))
+
+        let cropCenter: CGPoint
+        if players.count >= 2 {
+            cropCenter = CGPoint(x: (players[0].centerX + players[1].centerX) * 0.5, y: (players[0].head.y + players[1].head.y) * 0.5 + 0.08)
+        } else if let p = players.first {
+            cropCenter = CGPoint(x: p.centerX, y: p.head.y + 0.12)
+        } else {
+            cropCenter = CGPoint(x: 0.5, y: 0.48)
+        }
+
+        let isCoop: Bool
+        if case .coop2P = item.kind { isCoop = true } else { isCoop = false }
+        let priority = (isCoop ? 50 : 0) + item.themeIndex * 12 + wallCombo * 6 + wallIndex
+        let stickerName = isCoop ? "momo_head" : "star_3d"
+        let captionText = "\(item.poseP1.name) 쏙!"
+
+        cameraManager?.captureSmartSnapshot(cropCenter: cropCenter) { [weak self] img in
+            guard let self else { return }
+            let rawItem = PoseSnapshotItem(
+                image: img,
+                stickerTexName: stickerName,
+                caption: captionText,
+                isBestCut: false
+            )
+            self.animalCapturedCuts.append(CapturedCut(item: rawItem, priority: priority))
+            let top3 = self.animalCapturedCuts
+                .sorted { $0.priority > $1.priority }
+                .prefix(3)
+            let bestPriority = top3.first?.priority ?? -1
+            var bestMarked = false
+            let finalized: [PoseSnapshotItem] = top3.map { cut in
+                let isBest = !bestMarked && cut.priority == bestPriority
+                if isBest { bestMarked = true }
+                return PoseSnapshotItem(
+                    image: cut.item.image,
+                    stickerTexName: cut.item.stickerTexName,
+                    caption: isBest ? "벽 뚫기 베스트!" : cut.item.caption,
+                    isBestCut: isBest
+                )
+            }
+            self.onSnapshotsUpdate?(finalized)
+        }
+    }
+
+    private func advanceWallRound() {
+        wallIndex += 1
+        reportProgress(wallIndex, max(1, wallDeck.count))
+        if wallIndex >= wallDeck.count {
+            spawnConfetti()
+            finishGame("벽 \(wallDeck.count)개 중 \(wallPassCount)번 쏙 통과! 최고 \(wallMaxCombo)콤보 · ⭐ \(score)점!")
+            return
+        }
+
+        let next = wallDeck[wallIndex]
+        wallPhase = .countdown
+        wallPhaseTimer = 5.0
+        wallLastCountdownSec = 6
+        wallFitP1 = false
+        wallFitP2 = false
+        wallFitGraceP1 = 0
+        wallFitGraceP2 = 0
+        wallRushMatchedP1 = false
+        wallRushMatchedP2 = false
+        wallLastBannerText = ""
+        wallLastSubText = ""
+
+        bakeWallTextures(for: next)
+        wallSprite?.alpha = 1.0
+        wallSprite?.zRotation = 0
+        wallSpeedLinesSprite?.alpha = 0
+
+        let nextDual: Bool
+        if case .dual2P = next.kind { nextDual = true } else { nextDual = false }
+        if nextDual != wallRunwayDualMode || wallLastRunwaySize != size {
+            wallRunwayDualMode = nextDual
+            wallLastRunwaySize = size
+            wallRunwaySprite?.texture = bakeWallRunwayTexture(size: size, dual: nextDual)
+        }
+        SoundEngine.shared.setBgmRate(next.themeIndex == 2 ? 1.12 : 1.04)
+    }
+
+    private func updateWallSmashGame(dt: CGFloat, players: [PlayerPose]) {
+        guard wallIndex < wallDeck.count else { return }
+        let item = wallDeck[wallIndex]
+        let t = CGFloat(elapsed)
+        let isCompactH = size.height < 500
+        let hdrScale: CGFloat = isCompactH ? 0.84 : 1.0
+
+        // Refresh size-dependent pre-baked runway & speed lines only when screen size changes
+        if wallLastRunwaySize != size {
+            wallLastRunwaySize = size
+            wallRunwaySprite?.texture = bakeWallRunwayTexture(size: size, dual: wallRunwayDualMode)
+            wallRunwaySprite?.position = CGPoint(x: size.width * 0.5, y: 0)
+            wallRunwaySprite?.size = CGSize(width: size.width, height: size.height * 0.34)
+        }
+        if wallSpeedLinesSize != size {
+            wallSpeedLinesSize = size
+            wallSpeedLinesSprite?.texture = bakeWallSpeedLinesTexture(size: size)
+            wallSpeedLinesSprite?.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+            wallSpeedLinesSprite?.size = size
+        }
+
+        // 1) Evaluate real-time pose fit for active player(s)
+        let sortedPlayers = players.sorted { $0.centerX < $1.centerX }
+        let p1Pose = sortedPlayers.first
+        let p2Pose = sortedPlayers.count >= 2 ? sortedPlayers[1] : nil
+
+        let rawFitP1: Bool
+        let rawFitP2: Bool
+        switch item.kind {
+        case .single1P:
+            rawFitP1 = players.contains { evaluateWallPose($0, spec: item.poseP1) }
+            rawFitP2 = false
+        case .dual2P:
+            rawFitP1 = p1Pose.map { evaluateWallPose($0, spec: item.poseP1) } ?? false
+            if let spec2 = item.poseP2 {
+                rawFitP2 = p2Pose.map { evaluateWallPose($0, spec: spec2) } ?? false
+            } else {
+                rawFitP2 = false
+            }
+        case .relay2P(let activeP):
+            if activeP == 0 {
+                rawFitP1 = p1Pose.map { evaluateWallPose($0, spec: item.poseP1) } ?? players.contains { evaluateWallPose($0, spec: item.poseP1) }
+                rawFitP2 = false
+            } else {
+                rawFitP1 = false
+                rawFitP2 = p2Pose.map { evaluateWallPose($0, spec: item.poseP1) } ?? players.contains { evaluateWallPose($0, spec: item.poseP1) }
+            }
+        case .coop2P:
+            let coopHit = evaluateWallCoopPose(players: players, spec: item.poseP1)
+            rawFitP1 = coopHit
+            rawFitP2 = coopHit
+        }
+
+        if rawFitP1 { wallFitGraceP1 = 0.22 } else { wallFitGraceP1 = max(0, wallFitGraceP1 - dt) }
+        if rawFitP2 { wallFitGraceP2 = 0.22 } else { wallFitGraceP2 = max(0, wallFitGraceP2 - dt) }
+        wallFitP1 = rawFitP1 || wallFitGraceP1 > 0
+        wallFitP2 = rawFitP2 || wallFitGraceP2 > 0
+
+        let anyFit: Bool
+        let fullFit: Bool
+        switch item.kind {
+        case .single1P:
+            anyFit = wallFitP1
+            fullFit = wallFitP1
+        case .dual2P:
+            anyFit = wallFitP1 || wallFitP2
+            fullFit = wallFitP1 && wallFitP2
+        case .relay2P(let activeP):
+            let hit = (activeP == 0) ? wallFitP1 : wallFitP2
+            anyFit = hit
+            fullFit = hit
+        case .coop2P:
+            anyFit = wallFitP1
+            fullFit = wallFitP1
+        }
+
+        // Swap pre-baked wall texture (normal gold/mint-coral rim vs electric neon-mint #22FF88 FIT rim!) — 0 allocation!
+        if fullFit != wallLastFitTextureFlag {
+            wallLastFitTextureFlag = fullFit
+            if let tex = fullFit ? wallMatchedTex : wallNormalTex, wallSprite?.texture !== tex {
+                wallSprite?.texture = tex
+            }
+        }
+
+        // 2) Update Organic Body Silhouettes (Z=20)
+        let isRainbow = wallCombo >= 3
+        for (rigIdx, rig) in wallSilhouetteRigs.enumerated() {
+            if rigIdx < sortedPlayers.count {
+                let pFit = (rigIdx == 0) ? (wallFitP1 || fullFit) : (wallFitP2 || fullFit)
+                updateOrganicSilhouetteRig(rig, player: sortedPlayers[rigIdx], matchBlend: pFit ? 1.0 : 0.0, isRainbow: isRainbow)
+            } else {
+                rig.root.isHidden = true
+            }
+        }
+
+        // 3) Update Bottom-Left Momo & Bottom-Right Popo Live 6-Part Puppet Hint Cards!
+        let cardScale: CGFloat = isCompactH ? 0.80 : 0.96
+        let cardY: CGFloat = isCompactH ? 62 : 76
+        let cardMarginX: CGFloat = isCompactH ? 62 : 78
+
+        let showP1Card: Bool
+        let showP2Card: Bool
+        switch item.kind {
+        case .single1P:
+            showP1Card = true; showP2Card = false
+        case .dual2P, .coop2P:
+            showP1Card = true; showP2Card = true
+        case .relay2P(let activeP):
+            showP1Card = (activeP == 0); showP2Card = (activeP == 1)
+        }
+
+        wallHintCardP1?.isHidden = !showP1Card
+        if showP1Card {
+            wallHintCardP1?.position = CGPoint(x: cardMarginX, y: cardY)
+            wallHintCardP1?.setScale(cardScale * (wallFitP1 ? (1.06 + 0.03 * sin(t * 10)) : 1.0))
+            wallHintRingP1?.strokeColor = wallFitP1 ? UIColor(red: 0.13, green: 1.0, blue: 0.53, alpha: 1.0) : UIColor.white.withAlphaComponent(0.92)
+            setStickerLabel(wallHintTitleP1, text: item.poseP1.name, fontSize: 13.0, strokeColor: UIColor(red: 0.08, green: 0.16, blue: 0.26, alpha: 1), strokeWidth: 4.0)
+            let rigState1 = DanceRigState(mode: .pose, bpm: 112.0, poseTarget: wallPoseToRigTarget(item.poseP1))
+            wallMomoRig?.update(dt: dt, state: rigState1)
+        }
+
+        wallHintCardP2?.isHidden = !showP2Card
+        if showP2Card {
+            let p2Spec = item.poseP2 ?? item.poseP1
+            wallHintCardP2?.position = CGPoint(x: size.width - cardMarginX, y: cardY)
+            wallHintCardP2?.setScale(cardScale * (wallFitP2 ? (1.06 + 0.03 * sin(t * 10)) : 1.0))
+            wallHintRingP2?.strokeColor = wallFitP2 ? UIColor(red: 0.13, green: 1.0, blue: 0.53, alpha: 1.0) : UIColor.white.withAlphaComponent(0.92)
+            setStickerLabel(wallHintTitleP2, text: p2Spec.name, fontSize: 13.0, strokeColor: UIColor(red: 0.26, green: 0.08, blue: 0.12, alpha: 1), strokeWidth: 4.0)
+            let rigState2 = DanceRigState(mode: .pose, bpm: 112.0, poseTarget: wallPoseToRigTarget(p2Spec))
+            wallPopoRig?.update(dt: dt, state: rigState2)
+        }
+
+        // 4) Top-Center Banner + Sub-Pill + Combo Badge Layout
+        let bannerY = isCompactH ? (size.height - 30) : (size.height - 46)
+        let subY = bannerY - (isCompactH ? 28 : 34)
+        wallBannerBg?.position = CGPoint(x: size.width * 0.5, y: bannerY)
+        wallBannerBg?.setScale(hdrScale)
+        wallBannerLbl?.position = CGPoint(x: size.width * 0.5, y: bannerY)
+        wallBannerLbl?.setScale(hdrScale)
+
+        wallSubPillBg?.position = CGPoint(x: size.width * 0.5, y: subY)
+        wallSubPillBg?.setScale(hdrScale)
+        wallSubPillLbl?.position = CGPoint(x: size.width * 0.5, y: subY)
+        wallSubPillLbl?.setScale(hdrScale)
+
+        let showCombo = wallCombo >= 2
+        wallComboPill?.isHidden = !showCombo
+        wallComboLbl?.isHidden = !showCombo
+        if showCombo {
+            let comboPos = CGPoint(x: size.width - 92, y: size.height - 84)
+            wallComboPill?.position = comboPos
+            wallComboLbl?.position = comboPos
+            let pulse = 1.0 + 0.05 * sin(t * 9.0)
+            wallComboPill?.setScale(pulse)
+            wallComboLbl?.setScale(pulse)
+            if wallLastComboShown != wallCombo {
+                wallLastComboShown = wallCombo
+                setStickerLabel(wallComboLbl, text: "🔥 \(wallCombo) COMBO!", fontSize: 17, strokeColor: UIColor(red: 0.45, green: 0.12, blue: 0.02, alpha: 1), strokeWidth: 5.0)
+            }
+        }
+
+        // 5) 2-Phase State Machine: Countdown (5s) -> Wall Rush (1.4s) -> Pass Zoom / Comical Bounce
+        // Center-anchored perspective: waits centered slightly below top HUD (0.45H, scale 0.44),
+        // then rushes straight into exact screen center (0.50W, 0.50H, scale 1.00 = 106% full-viewport coverage!).
+        if let sp = wallSprite, let tex = sp.texture {
+            applyFullViewportWallSize(sp, tex: tex)
+        }
+        let isDualWall: Bool
+        if case .dual2P = item.kind { isDualWall = true } else { isDualWall = false }
+        let prepCenterY = size.height * (isCompactH ? 0.44 : 0.45)
+        let centerY = size.height * 0.50
+        let prepScale: CGFloat = isDualWall ? 0.48 : 0.44
+
+        switch wallPhase {
+        case .countdown:
+            wallPhaseTimer = max(0, wallPhaseTimer - dt)
+            let sec = max(1, Int(ceil(wallPhaseTimer)))
+            if sec < wallLastCountdownSec {
+                wallLastCountdownSec = sec
+                if sec <= 3 { SoundEngine.shared.playCountdown(sec) }
+                else { SoundEngine.shared.playClick() }
+            }
+
+            // Wall sits waiting centered at background depth
+            wallSprite?.position = CGPoint(x: size.width * 0.5, y: prepCenterY)
+            wallSprite?.setScale(prepScale + (fullFit ? 0.015 * sin(t * 10) : 0))
+            wallSprite?.alpha = 0.96
+            wallSprite?.zRotation = 0
+            wallSpeedLinesSprite?.alpha = 0
+
+            // Large 3D golden countdown circle ("5".."1")
+            let cdY = subY - (isCompactH ? 42 : 52)
+            let frac = wallPhaseTimer - floor(wallPhaseTimer)
+            let cdPop = 1.0 + 0.14 * pow(frac, 2.0)
+            wallCountdownCircle?.isHidden = false
+            wallCountdownLbl?.isHidden = false
+            wallCountdownCircle?.position = CGPoint(x: size.width * 0.5, y: cdY)
+            wallCountdownCircle?.setScale((isCompactH ? 0.80 : 0.96) * cdPop)
+            wallCountdownLbl?.position = CGPoint(x: size.width * 0.5, y: cdY)
+            wallCountdownLbl?.setScale((isCompactH ? 0.80 : 0.96) * cdPop)
+            setStickerLabel(wallCountdownLbl, text: "\(sec)", fontSize: 44, strokeColor: UIColor(red: 0.62, green: 0.28, blue: 0.0, alpha: 1), strokeWidth: 6.5, fillColor: .white)
+
+            // Update banner & sub-pill only when text changes (0 unnecessary CoreText work!)
+            let bannerTxt: String
+            let subTxt: String
+            switch item.kind {
+            case .single1P:
+                bannerTxt = "⏱️ 포즈를 잡아요! \(sec)초 뒤 벽 출발!  \(wallIndex + 1)/\(wallDeck.count)"
+                subTxt = fullFit ? "✨ 딱 맞았어! 그대로 버텨!" : "\(item.poseP1.name) · \(item.poseP1.cue)"
+            case .dual2P:
+                bannerTxt = "🌈 2인 동시 벽! \(sec)초 뒤 출발!  \(wallIndex + 1)/\(wallDeck.count)"
+                subTxt = fullFit ? "✨ 둘 다 딱 맞았어! 그대로 버텨!" : "P1 \(item.poseP1.name) · P2 \(item.poseP2?.name ?? "")"
+            case .relay2P(let activeP):
+                let who = activeP == 0 ? "모모(P1)" : "포포(P2)"
+                bannerTxt = "🎯 \(who) 차례! \(sec)초 뒤 출발!  \(wallIndex + 1)/\(wallDeck.count)"
+                subTxt = fullFit ? "✨ 딱 맞았어! 그대로 버텨!" : "\(item.poseP1.name) · \(item.poseP1.cue)"
+            case .coop2P:
+                bannerTxt = "💖 2인 합체 거대 벽! \(sec)초 뒤 출발!  \(wallIndex + 1)/\(wallDeck.count)"
+                subTxt = fullFit ? "✨ 합체 완성! 그대로 통과하자!" : item.poseP1.cue
+            }
+
+            if bannerTxt != wallLastBannerText {
+                wallLastBannerText = bannerTxt
+                setStickerLabel(wallBannerLbl, text: bannerTxt, fontSize: 18.5, strokeColor: UIColor(red: 0.08, green: 0.24, blue: 0.48, alpha: 1), strokeWidth: 5.0)
+            }
+            if subTxt != wallLastSubText {
+                wallLastSubText = subTxt
+                setStickerLabel(wallSubPillLbl, text: subTxt, fontSize: 14.5, strokeColor: UIColor(red: 0.05, green: 0.09, blue: 0.16, alpha: 1), strokeWidth: 4.5, fillColor: fullFit ? UIColor(red: 0.35, green: 1.0, blue: 0.68, alpha: 1) : .white)
+            }
+            wallSubPillBg?.strokeColor = fullFit ? UIColor(red: 0.13, green: 1.0, blue: 0.53, alpha: 0.95) : UIColor.white.withAlphaComponent(0.50)
+
+            if wallPhaseTimer <= 0 {
+                wallPhase = .rush
+                wallPhaseTimer = 1.40
+                wallRushMatchedP1 = wallFitP1
+                wallRushMatchedP2 = wallFitP2
+                wallCountdownCircle?.isHidden = true
+                wallCountdownLbl?.isHidden = true
+                SoundEngine.shared.playWallRush()
+            }
+
+        case .rush:
+            wallPhaseTimer = max(0, wallPhaseTimer - dt)
+            let progress = max(0, min(1, 1.0 - (wallPhaseTimer / 1.40)))
+            let k = progress * progress
+            // Center-anchored perspective rush: smoothly fills 100% of screen centered at (0.5W, 0.5H) at impact!
+            let s = prepScale + (1.00 - prepScale) * k
+            let wy = prepCenterY + (centerY - prepCenterY) * k
+            wallSprite?.position = CGPoint(x: size.width * 0.5, y: wy)
+            wallSprite?.setScale(s)
+            wallSprite?.alpha = 0.98
+            wallSpeedLinesSprite?.alpha = min(0.88, progress * 1.25)
+
+            let rushBanner = "💨 벽 돌진!!  \(wallIndex + 1)/\(wallDeck.count)"
+            if rushBanner != wallLastBannerText {
+                wallLastBannerText = rushBanner
+                setStickerLabel(wallBannerLbl, text: rushBanner, fontSize: 20, strokeColor: UIColor(red: 0.48, green: 0.12, blue: 0.05, alpha: 1), strokeWidth: 5.5)
+            }
+            let rushSub = fullFit ? "✨ 쏙! 그대로 통과!!" : (anyFit ? "👍 조금만 더 맞춰요!" : "지금이야! 포즈를 잡아요!")
+            if rushSub != wallLastSubText {
+                wallLastSubText = rushSub
+                setStickerLabel(wallSubPillLbl, text: rushSub, fontSize: 15, strokeColor: UIColor(red: 0.05, green: 0.09, blue: 0.16, alpha: 1), strokeWidth: 4.5, fillColor: fullFit ? UIColor(red: 0.35, green: 1.0, blue: 0.68, alpha: 1) : .white)
+            }
+
+            // Kid-friendly 0.55s impact grace window
+            if wallPhaseTimer <= 0.55 {
+                if wallFitP1 { wallRushMatchedP1 = true }
+                if wallFitP2 { wallRushMatchedP2 = true }
+            }
+
+            if wallPhaseTimer <= 0 {
+                // Impact judgment!
+                let passed: Bool
+                let pts: Int
+                let burstText: String
+
+                switch item.kind {
+                case .dual2P:
+                    if wallRushMatchedP1 && wallRushMatchedP2 {
+                        passed = true; pts = 25; burstText = "🌈 2인 동시 완벽 통과!! +25"
+                    } else if wallRushMatchedP1 || wallRushMatchedP2 {
+                        passed = true; pts = 12; burstText = "👍 한 명 통과! 멋져요! +12"
+                    } else {
+                        passed = false; pts = 2; burstText = "앗! 폼 벽에 콩! 다음 벽 준비! +2"
+                    }
+                case .coop2P:
+                    if wallRushMatchedP1 {
+                        passed = true; pts = 30; burstText = "💖 2인 합체 거대 벽 대성공!! +30"
+                    } else {
+                        passed = false; pts = 2; burstText = "앗! 폼 벽에 콩! 다음엔 성공! +2"
+                    }
+                case .relay2P(let activeP):
+                    let hit = (activeP == 0) ? wallRushMatchedP1 : wallRushMatchedP2
+                    if hit {
+                        passed = true; pts = 18; burstText = "✨ 쏙! 릴레이 완벽 통과!! +18"
+                    } else {
+                        passed = false; pts = 2; burstText = "앗! 폼 벽에 콩! 다음 벽 준비! +2"
+                    }
+                case .single1P:
+                    if wallRushMatchedP1 {
+                        passed = true
+                        pts = (item.themeIndex == 2) ? 20 : (wallCombo >= 2 ? 15 : 12)
+                        burstText = "✨ 쏙! 완벽 통과!! +\(pts)"
+                    } else {
+                        passed = false; pts = 2; burstText = "앗! 폼 벽에 콩! 다음 벽 준비! +2"
+                    }
+                }
+
+                score += pts
+                reportScore(score)
+
+                if passed {
+                    wallPassCount += 1
+                    wallCombo += 1
+                    wallMaxCombo = max(wallMaxCombo, wallCombo)
+                    wallPhase = .passZoom
+                    wallPhaseTimer = 0.85
+                    if let tex = wallMatchedTex { wallSprite?.texture = tex }
+                    if case .coop2P = item.kind {
+                        SoundEngine.shared.playCoopFanfare()
+                    } else if case .dual2P = item.kind, wallRushMatchedP1 && wallRushMatchedP2 {
+                        SoundEngine.shared.playCoopFanfare()
+                    } else {
+                        SoundEngine.shared.playWallPass()
+                    }
+                    spawnBurst(at: CGPoint(x: size.width * 0.5, y: size.height * 0.50), color: UIColor(red: 0.13, green: 1.0, blue: 0.53, alpha: 1), text: burstText, power: 3, angle: 0)
+                    triggerWallPolaroidCapture(item: item, players: players)
+                } else {
+                    wallCombo = 0
+                    wallPhase = .bounceRecoil
+                    wallPhaseTimer = 0.95
+                    screenShake = 8.0
+                    SoundEngine.shared.playWallBounce()
+                    spawnBurst(at: CGPoint(x: size.width * 0.5, y: size.height * 0.50), color: .systemYellow, text: burstText, power: 1, angle: 0)
+                }
+            }
+
+        case .passZoom:
+            wallPhaseTimer = max(0, wallPhaseTimer - dt)
+            let p = max(0, min(1, 1.0 - (wallPhaseTimer / 0.85)))
+            // Wall zooms symmetrically past all 4 edges from exact screen center (1.00 -> 2.35) and fades out!
+            wallSprite?.position = CGPoint(x: size.width * 0.5, y: centerY)
+            wallSprite?.setScale(1.00 + 1.35 * p * p)
+            wallSprite?.alpha = max(0, 1.0 - p * 1.15)
+            wallSpeedLinesSprite?.alpha = max(0, 0.85 * (1.0 - p))
+            if wallPhaseTimer <= 0 {
+                advanceWallRound()
+            }
+
+        case .bounceRecoil:
+            wallPhaseTimer = max(0, wallPhaseTimer - dt)
+            let p = max(0, min(1, 1.0 - (wallPhaseTimer / 0.95)))
+            // Comical rubbery foam bounce backward toward center with wobble!
+            let wobble = sin(p * .pi * 5.0) * (1.0 - p) * 0.14
+            let s = 1.00 - 0.44 * sin(min(1, p * 1.35) * .pi * 0.5)
+            wallSprite?.setScale(max(0.50, s))
+            wallSprite?.zRotation = wobble
+            wallSprite?.position = CGPoint(x: size.width * 0.5, y: centerY + (prepCenterY - centerY) * p * 0.75)
+            wallSprite?.alpha = max(0, 1.0 - max(0, (p - 0.55) / 0.45))
+            wallSpeedLinesSprite?.alpha = 0
+            if wallPhaseTimer <= 0 {
+                advanceWallRound()
+            }
+        }
     }
 
     private func finishGame(_ summary: String) {

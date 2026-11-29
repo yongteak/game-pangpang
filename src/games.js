@@ -8,6 +8,7 @@
  */
 
 import { RIG_CHARACTERS, RIG_PART_KEYS, RIG_PART_SPECS, RIG_PERSONALITY, evaluateTargetPose } from "./danceRig.js";
+import { buildWallDeck, evaluateWallPose, evaluateWallCoop } from "./wallPoses.js";
 
 const SPEED_MULT = {
   slow: 0.78,
@@ -319,13 +320,6 @@ export class MiniGameEngine {
       // Phase 2: 2P Co-op state
       this.coopProximity = 0;
       this.coopMidpoint = { x: 0.5, y: 0.45 };
-      // Phase 3: Hole in the Wall state (Round 5)
-      this.wallElapsed = 0;
-      this.wallDuration = 7.2;
-      this.wallScale = 0.22;
-      this.wallStage = 1;
-      this.wallMatchAccum = 0;
-      this.wallPassed = false;
       this.hooks.onProgress(0, this.animalList.length);
       // Top-center PixiJS header displays the animal name, cue, and progress bar cleanly without DOM callout overlap!
       this.hooks.onCallout("", 0);
@@ -392,6 +386,34 @@ export class MiniGameEngine {
       this.balanceStarSpawn = 2.0;
       this.hooks.onProgress(0, 6);
       this.hooks.onCallout("🪵 두 팔을 활짝 펴고 외나무다리 균형 잡기!", 2800);
+      this.sound.startBgm("adventure", 1.0);
+    } else if (gameId === "wall") {
+      // GAME 8: Standalone "벽 뚫기!" (Wall Smash / Hole in the Wall — 52 Poses, Open-Bottom Floor Cutouts!)
+      this.wallDeck = buildWallDeck(settings.players === 2, Boolean(settings.quietMode));
+      this.wallIndex = 0;
+      this.wallPhase = "prep"; // "prep" (5s countdown) -> "rush" (1.4s acceleration) -> "result" (pass zoom / bounce)
+      this.wallPrepDuration = settings.speed === "slow" ? 5.8 : settings.speed === "fast" ? 4.4 : 5.0;
+      this.wallPrepTimer = this.wallPrepDuration;
+      this.wallLastTickSec = Math.ceil(this.wallPrepDuration);
+      this.wallRushDuration = settings.speed === "slow" ? 1.65 : settings.speed === "fast" ? 1.2 : 1.4;
+      this.wallRushElapsed = 0;
+      this.wallResultTimer = 0;
+      this.wallResultDuration = 1.45;
+      this.wallOutcome = null; // "pass" | "half_pass" | "bounce"
+      this.wallScale = 0.38;
+      this.wallAlpha = 1.0;
+      this.wallBounceOffset = 0;
+      this.wallFitP1 = false;
+      this.wallFitP2 = false;
+      this.wallFitRatio = 0;
+      this.wallGraceP1 = 0;
+      this.wallGraceP2 = 0;
+      this.wallPassCount = 0;
+      this.wallCombo = 0;
+      this.wallMaxCombo = 0;
+      this.wallBannerMsg = "";
+      this.hooks.onProgress(0, this.wallDeck.length);
+      this.hooks.onCallout("", 0);
       this.sound.startBgm("adventure", 1.0);
     }
     this.hooks.onScore(0);
@@ -722,6 +744,7 @@ export class MiniGameEngine {
     else if (this.gameId === "jungle") this.updateJungle(dt, players, this.hands, w, h);
     else if (this.gameId === "mole") this.updateMole(dt, players, this.hands, w, h);
     else if (this.gameId === "balance") this.updateBalance(dt, players, this.hands, w, h);
+    else if (this.gameId === "wall") this.updateWallSmash(dt, players, w, h);
   }
 
   /* ------------------------------------------------------------------
@@ -1359,7 +1382,7 @@ export class MiniGameEngine {
   }
 
   /* ------------------------------------------------------------------
-   * GAME 4: 동물 흉내 포즈 따라하기 확장팩 (13종 포즈 + 콤보/스피드업/보스 + 2P 합체 코옵 + 5R 벽 뚫기 + 폴라로이드!)
+   * GAME 4: 동물 흉내 포즈 따라하기 (13종 순수 포즈 + 콤보/스피드업/보스 + 2P 합체 코옵 + 폴라로이드!)
    * ------------------------------------------------------------------ */
   buildAnimalDeck(is2P) {
     const run = animalDeckRunCount++;
@@ -1367,16 +1390,9 @@ export class MiniGameEngine {
     const openerId = classicOpeners[run % classicOpeners.length];
     const newPool1 = ["rabbit", "penguin"];
     const new1Id = newPool1[run % newPool1.length];
+    const midPool = ["starfish", "elephant", "flamingo", "crab"];
+    const midId = midPool[run % midPool.length];
     const coopPose = COOP_POSES[run % COOP_POSES.length];
-    const wallTargets = ["starfish", "eagle", "giraffe"];
-    const wallBase = POSE_BY_ID[wallTargets[run % wallTargets.length]] || POSE_BY_ID.starfish;
-    const wallRound = {
-      ...wallBase,
-      isWall: true,
-      wallPoseId: wallBase.id,
-      title: "🧱 벽 뚫기! 모양에 쏙 맞춰요!",
-      caption: `${wallBase.name} 쏙!`,
-    };
 
     const r1 = { ...POSE_BY_ID[openerId], speedUp: false, isBoss: false };
     const r2 = { ...POSE_BY_ID[new1Id], speedUp: false, isBoss: false };
@@ -1384,7 +1400,7 @@ export class MiniGameEngine {
     const r4 = is2P
       ? { ...coopPose, speedUp: false, isBoss: false }
       : { ...POSE_BY_ID.rocket, speedUp: false, isBoss: false };
-    const r5 = { ...wallRound, speedUp: false, isBoss: false };
+    const r5 = { ...POSE_BY_ID[midId], speedUp: false, isBoss: false };
     const r6 = {
       ...(is2P ? POSE_BY_ID.rocket : POSE_BY_ID.heart),
       speedUp: true,
@@ -1571,18 +1587,13 @@ export class MiniGameEngine {
     }
 
     const next = this.animalList[this.animalIndex];
-    this.animalTimeLimit = next.speedUp ? 7.5 : next.isWall ? this.wallDuration : 10.0;
+    this.animalTimeLimit = next.speedUp ? 7.5 : 10.0;
     this.animalTimer = this.animalTimeLimit;
     this.animalHold = 0;
     this.animalHoldTarget = next.isCoop ? 1.6 : next.speedUp ? 1.5 : 1.8;
     this.animalMatch = false;
     this.animalGraceTimer = 0;
     this.animalPause = 0.85;
-    this.wallElapsed = 0;
-    this.wallScale = 0.22;
-    this.wallStage = 1;
-    this.wallMatchAccum = 0;
-    this.wallPassed = false;
 
     if (next.speedUp) {
       this.sound.setBgmRate(1.08);
@@ -1592,14 +1603,12 @@ export class MiniGameEngine {
 
     if (next.isCoop) {
       this.sound.playFeverStart();
-    } else if (next.isWall) {
-      this.sound.playWindWhoosh();
     } else if (next.isBoss) {
       this.sound.playBossAppear();
     } else if (next.speedUp) {
       this.sound.playFeverStart();
     }
-    // Always keep DOM callout hidden during Animal Pose rounds so Top-Center PixiJS header / Co-op ribbon / Wall banner NEVER double-stack!
+    // Always keep DOM callout hidden during Animal Pose rounds so Top-Center PixiJS header / Co-op ribbon NEVER double-stack!
     this.hooks.onCallout("", 0);
   }
 
@@ -1612,7 +1621,7 @@ export class MiniGameEngine {
       this.animalRainbowAura = this.animalCombo >= 3;
       this.feverActive = this.animalRainbowAura || Boolean(cur.isBoss);
 
-      const basePts = cur.isCoop ? 20 : cur.isWall ? 15 : cur.isBoss ? 20 : 10;
+      const basePts = cur.isCoop ? 20 : cur.isBoss ? 20 : 10;
       const comboBonus = this.animalCombo >= 3 ? 2 : 0;
       const totalPts = basePts + comboBonus;
       this.score += totalPts;
@@ -1623,9 +1632,6 @@ export class MiniGameEngine {
         this.sound.playCoopSuccess();
         this.spawnBurst(w * 0.5, h * 0.44, "#FF4D8D", 0xff4d8d, `💖 2인 합체 대성공! +${totalPts}`, 3);
         this.spawnConfetti(w, 45);
-      } else if (cur.isWall) {
-        this.sound.playWallPass();
-        this.spawnBurst(w * 0.5, h * 0.46, "#22FF88", 0x22ff88, `🧱 쏙! 통과!! +${totalPts}`, 3);
       } else if (cur.isBoss) {
         this.sound.playGoldenPop();
         this.spawnBurst(w * 0.5, h * 0.45, "#FFB703", 0xffd43b, `👑 황금 보스 클리어! +${totalPts}`, 3);
@@ -1635,12 +1641,12 @@ export class MiniGameEngine {
       }
 
       this.screenFlash = 0.52;
-      this.screenFlashHex = cur.isWall ? 0x22ff88 : 0xffffff;
+      this.screenFlashHex = 0xffffff;
 
       this.hooks.onCapturePolaroid?.({
         pose: cur,
         players,
-        isBest: Boolean(cur.isBoss || cur.isCoop || cur.isWall || this.animalCombo >= 3),
+        isBest: Boolean(cur.isBoss || cur.isCoop || this.animalCombo >= 3),
         combo: this.animalCombo,
         roundIndex: this.animalIndex,
       });
@@ -1664,36 +1670,6 @@ export class MiniGameEngine {
     }
     const cur = this.animalList[this.animalIndex];
     if (!cur) return;
-
-    // --- Phase 3: Approaching Silhouette Wall Bonus Round (Round 5) ---
-    if (cur.isWall) {
-      this.wallElapsed += dt;
-      const tNorm = Math.max(0, Math.min(1, this.wallElapsed / this.wallDuration));
-      this.wallScale = 0.22 + 0.98 * Math.pow(tNorm, 2.2);
-      this.wallStage = Math.min(5, Math.floor(tNorm * 5) + 1);
-      this.animalTimer = Math.max(0, this.wallDuration - this.wallElapsed);
-
-      let matchCount = 0;
-      for (const p of players) {
-        if (this.checkSinglePlayerAnimalPose(p, cur.wallPoseId || cur.id)) matchCount++;
-      }
-      this.animalMatch = matchCount > 0;
-      if (this.animalMatch) {
-        this.animalHold = Math.min(this.animalHoldTarget, this.animalHold + dt * (matchCount >= 2 ? 1.35 : 1.0));
-        if (tNorm >= 0.62) {
-          this.wallMatchAccum += dt;
-        }
-      } else {
-        this.animalHold = Math.max(0, this.animalHold - dt * 0.35);
-      }
-
-      if (tNorm >= 0.96 || (tNorm >= 0.78 && this.wallMatchAccum >= 0.45)) {
-        const passed = this.animalMatch || this.wallMatchAccum >= 0.32 || this.animalHold >= this.animalHoldTarget * 0.75;
-        this.wallPassed = passed;
-        this.completeAnimalRound(cur, passed, players, w, h);
-      }
-      return;
-    }
 
     // --- Phase 1 & Phase 2: Standard / Speed-Up / Boss / 2P Co-op Pose ---
     this.animalTimer = Math.max(0, this.animalTimer - dt);
@@ -2262,6 +2238,278 @@ export class MiniGameEngine {
       }
       return st.x > -0.08 && st.x < 1.08;
     });
+  }
+
+  /* ------------------------------------------------------------------
+   * GAME 8: Standalone "벽 뚫기!" (Wall Smash / Hole in the Wall)
+   *   - 52-Pose Parametric Engine, Open-Bottom Floor Cutouts
+   *   - Step 1: 5s Prep & Countdown (5->4->3->2->1) at scale = 0.38
+   *   - Step 2: 1.4s Wall Rush along studio floor rails: s(t) = 0.38 + 0.82 * t^2.0
+   *   - Step 3: Zoom-past PASS (+ Polaroid Snapshot!) OR Comical Rubber BOUNCE (+2 pts)
+   *   - 2P Benchmark Mixed Mode: 65% Dual Cutouts, 20% Relay One-Shot, 15% Finale Co-op Arch
+   * ------------------------------------------------------------------ */
+  evaluateCurrentWall(cur, players) {
+    if (!cur) return { p1: false, p2: false, ratio: 0 };
+    const sorted = (players || []).slice().sort((a, b) => (a.centerX ?? 0.5) - (b.centerX ?? 0.5));
+
+    if (cur.wallType === "dual") {
+      const p1Player = sorted[0] || null;
+      const p2Player = sorted[1] || sorted[0] || null;
+      const r1 = p1Player ? evaluateWallPose(p1Player, cur.poseP1) : { matched: false, score: 0 };
+      const r2 = sorted.length >= 2 && p2Player ? evaluateWallPose(p2Player, cur.poseP2) : { matched: false, score: 0 };
+      const ratio = (r1.matched ? 0.5 : r1.score * 0.35) + (r2.matched ? 0.5 : r2.score * 0.35);
+      return { p1: r1.matched, p2: r2.matched, ratio: Math.min(1, ratio) };
+    }
+
+    if (cur.wallType === "coop") {
+      const rc = evaluateWallCoop(sorted, cur.poseP1);
+      return { p1: rc.matched, p2: rc.matched, ratio: rc.score };
+    }
+
+    if (cur.wallType === "relay") {
+      const targetPose = cur.poseActive || cur.poseP1 || cur.poseP2;
+      let anyMatch = false;
+      let bestScore = 0;
+      for (const pl of sorted) {
+        const res = evaluateWallPose(pl, targetPose);
+        if (res.matched) anyMatch = true;
+        if (res.score > bestScore) bestScore = res.score;
+      }
+      return {
+        p1: cur.relayPlayer === 0 ? anyMatch : false,
+        p2: cur.relayPlayer === 1 ? anyMatch : false,
+        ratio: anyMatch ? 1 : bestScore,
+      };
+    }
+
+    // Standard 1P single cutout
+    let matched = false;
+    let bestScore = 0;
+    for (const pl of sorted) {
+      const res = evaluateWallPose(pl, cur.poseP1);
+      if (res.matched) matched = true;
+      if (res.score > bestScore) bestScore = res.score;
+    }
+    return { p1: matched, p2: false, ratio: matched ? 1 : bestScore };
+  }
+
+  updateWallSmash(dt, players, w, h) {
+    const cur = this.wallDeck?.[this.wallIndex];
+    if (!cur) return;
+
+    // Step 1: 5-Second Prep & Countdown (Wall waits in background at scale = 0.38)
+    if (this.wallPhase === "prep") {
+      this.wallScale = 0.38;
+      this.wallAlpha = 1.0;
+      this.wallBounceOffset = 0;
+
+      const ev = this.evaluateCurrentWall(cur, players);
+      this.wallFitP1 = ev.p1;
+      this.wallFitP2 = ev.p2;
+      this.wallFitRatio = ev.ratio;
+
+      this.wallPrepTimer = Math.max(0, this.wallPrepTimer - dt);
+      const secCeil = Math.ceil(this.wallPrepTimer);
+      if (secCeil > 0 && secCeil < this.wallLastTickSec) {
+        this.wallLastTickSec = secCeil;
+        this.sound.playWallTick(secCeil);
+      }
+
+      if (this.wallPrepTimer <= 0) {
+        this.wallPhase = "rush";
+        this.wallRushElapsed = 0;
+        this.wallGraceP1 = this.wallFitP1 ? 0.35 : 0;
+        this.wallGraceP2 = this.wallFitP2 ? 0.35 : 0;
+        this.wallBannerMsg = "💨 벽 출발!!";
+        this.sound.playWallRush();
+      }
+      return;
+    }
+
+    // Step 2: 1.4s Wall Rush along perspective floor rails: s(t) = 0.38 + 0.82 * t^2.0
+    if (this.wallPhase === "rush") {
+      this.wallRushElapsed += dt;
+      const tNorm = Math.max(0, Math.min(1, this.wallRushElapsed / this.wallRushDuration));
+      this.wallScale = 0.38 + 0.82 * (tNorm * tNorm);
+      this.wallAlpha = 1.0;
+
+      const ev = this.evaluateCurrentWall(cur, players);
+      this.wallFitP1 = ev.p1;
+      this.wallFitP2 = ev.p2;
+      this.wallFitRatio = ev.ratio;
+
+      // Kid-friendly grace window during the last 0.55s before impact
+      const inGraceWindow = this.wallRushElapsed >= Math.max(0, this.wallRushDuration - 0.55);
+      if (inGraceWindow) {
+        if (ev.p1) this.wallGraceP1 += dt;
+        if (ev.p2) this.wallGraceP2 += dt;
+      }
+
+      if (tNorm >= 1.0) {
+        this.resolveWallImpact(cur, players, w, h);
+      }
+      return;
+    }
+
+    // Step 3: Result animation (PASS zoom-past 1.0 -> 2.5 fade OR BOUNCE comical rubber spring-back)
+    if (this.wallPhase === "result") {
+      this.wallResultTimer += dt;
+      const p = Math.min(1, this.wallResultTimer / this.wallResultDuration);
+
+      if (this.wallOutcome === "pass" || this.wallOutcome === "half_pass") {
+        // Wall zooms cleanly past all 4 screen edges from center and fades out!
+        const z = Math.min(1, this.wallResultTimer / 0.85);
+        this.wallScale = 1.20 + 1.45 * (z * z);
+        this.wallAlpha = Math.max(0, 1.0 - z * 1.15);
+      } else {
+        // Comical rubber bounce-back with damped wobble (clamped >= 0.48 so scale never collapses)
+        const decay = Math.exp(-3.2 * p);
+        const osc = Math.cos(p * Math.PI * 3.5);
+        this.wallScale = Math.max(0.48, 0.72 + 0.44 * decay * osc);
+        this.wallBounceOffset = Math.sin(p * Math.PI * 5) * 18 * decay;
+        this.wallAlpha = p > 0.78 ? Math.max(0, 1 - (p - 0.78) / 0.22) : 1.0;
+      }
+
+      if (this.wallResultTimer >= this.wallResultDuration) {
+        this.advanceWallWave(w, h);
+      }
+    }
+  }
+
+  resolveWallImpact(cur, players, w, h) {
+    this.wallPhase = "result";
+    this.wallResultTimer = 0;
+
+    const p1Ok = this.wallFitP1 || this.wallGraceP1 >= 0.14;
+    const p2Ok = this.wallFitP2 || this.wallGraceP2 >= 0.14;
+
+    let outcome = "bounce";
+    let pts = 2;
+    let burstLabel = "앗! 폼 벽에 콩! +2";
+    let burstHex = 0x94a3b8;
+    let burstCol = "#94A3B8";
+
+    if (cur.wallType === "dual") {
+      if (p1Ok && p2Ok) {
+        outcome = "pass";
+        pts = 25 + (cur.isFever ? 5 : 0);
+        burstLabel = `🌈 2인 동시 완벽 통과!! +${pts}`;
+        burstHex = 0x22ff88;
+        burstCol = "#22FF88";
+      } else if (p1Ok || p2Ok) {
+        outcome = "half_pass";
+        pts = 12;
+        burstLabel = `👍 한 명 통과! +${pts}`;
+        burstHex = 0x38bdf8;
+        burstCol = "#38BDF8";
+      }
+    } else if (cur.wallType === "coop") {
+      if (p1Ok || p2Ok) {
+        outcome = "pass";
+        pts = 30;
+        burstLabel = `🌈 2인 합체 아치 대성공!! +${pts}`;
+        burstHex = 0xff4d8d;
+        burstCol = "#FF4D8D";
+      }
+    } else if (cur.wallType === "relay") {
+      const ok = cur.relayPlayer === 0 ? p1Ok : p2Ok;
+      if (ok) {
+        outcome = "pass";
+        pts = 20;
+        burstLabel = `✨ 쏙! 릴레이 완벽 통과!! +${pts}`;
+        burstHex = 0x22ff88;
+        burstCol = "#22FF88";
+      }
+    } else {
+      if (p1Ok) {
+        outcome = "pass";
+        pts = cur.isFever ? 25 : 15;
+        burstLabel = `✨ 쏙! 완벽 통과!! +${pts}`;
+        burstHex = 0x22ff88;
+        burstCol = "#22FF88";
+      }
+    }
+
+    this.wallOutcome = outcome;
+    this.score += pts;
+    this.hooks.onScore(this.score);
+
+    if (outcome === "pass" || outcome === "half_pass") {
+      this.wallPassCount++;
+      this.wallCombo++;
+      this.wallMaxCombo = Math.max(this.wallMaxCombo, this.wallCombo);
+      this.feverActive = this.wallCombo >= 3 || cur.isFever;
+      this.wallBannerMsg = outcome === "half_pass" ? "👍 한 명 통과! 다음 벽도 파이팅!" : "✨ 쏙! 완벽 통과!!";
+      this.sound.playWallPass();
+      this.sound.playShutter();
+      this.spawnBurst(w * 0.5, h * 0.44, burstCol, burstHex, burstLabel, 3);
+      this.spawnConfetti(w, outcome === "pass" ? 65 : 28);
+      this.screenFlash = 0.52;
+      this.screenFlashHex = 0x22ff88;
+
+      // Peak-Moment Polaroid Snapshot for Clear Album!
+      const snapPose = cur.poseActive || cur.poseP1 || cur.poseP2;
+      this.hooks.onCapturePolaroid?.({
+        pose: {
+          id: snapPose?.id || `wall_${cur.wave}`,
+          name: snapPose?.name || "벽 뚫기",
+          title: cur.title,
+          caption: cur.wallType === "coop" ? "합체 대성공!" : `${snapPose?.name || "벽"} 쏙!`,
+          color: cur.isFever ? "#FFB703" : "#22FF88",
+          isCoop: cur.wallType === "coop",
+          isWallSmash: true,
+          stickerTex: cur.wallType === "coop" ? "fx_coop_heart" : "momo_dance1",
+        },
+        players,
+        isBest: Boolean(cur.isFever || cur.wallType === "coop" || this.wallCombo >= 3),
+        combo: this.wallCombo,
+        roundIndex: this.wallIndex,
+      });
+    } else {
+      this.wallCombo = 0;
+      this.feverActive = false;
+      this.wallBannerMsg = "앗! 폼 벽에 콩! 다음 벽 준비!";
+      this.sound.playWallBounce();
+      this.spawnBurst(w * 0.5, h * 0.46, burstCol, burstHex, burstLabel, 1);
+      this.screenShake = Math.max(this.screenShake, 0.85);
+    }
+  }
+
+  advanceWallWave(w, h) {
+    this.wallIndex++;
+    this.hooks.onProgress(this.wallIndex, this.wallDeck.length);
+
+    if (this.wallIndex >= this.wallDeck.length) {
+      this.feverActive = false;
+      this.sound.setBgmRate(1.0);
+      this.spawnConfetti(w, 160);
+      this.finishGame(`벽 뚫기 ${this.wallDeck.length}개 중 ${this.wallPassCount}번 쏙! 통과! ⭐ ${this.score}점!`);
+      return;
+    }
+
+    const next = this.wallDeck[this.wallIndex];
+    this.wallPhase = "prep";
+    this.wallPrepTimer = this.wallPrepDuration;
+    this.wallLastTickSec = Math.ceil(this.wallPrepDuration);
+    this.wallRushElapsed = 0;
+    this.wallResultTimer = 0;
+    this.wallOutcome = null;
+    this.wallScale = 0.38;
+    this.wallAlpha = 1.0;
+    this.wallBounceOffset = 0;
+    this.wallFitP1 = false;
+    this.wallFitP2 = false;
+    this.wallFitRatio = 0;
+    this.wallGraceP1 = 0;
+    this.wallGraceP2 = 0;
+    this.wallBannerMsg = "";
+
+    if (next.isFever) {
+      this.sound.setBgmRate(1.1);
+      this.sound.playFeverStart();
+    } else {
+      this.sound.setBgmRate(1.0);
+    }
   }
 
   finishGame(summaryText) {
