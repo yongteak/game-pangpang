@@ -13,6 +13,12 @@ const DEFAULT_SETTINGS = {
   devMode: false,
 };
 
+// 개발자 모드 스위치는 ?dev 주소로 열었을 때만 보입니다. 아이가 설정에서 실수로 켜면 카메라가 꺼진 채 저장되기 때문입니다.
+const DEV_URL = new URLSearchParams(location.search).has("dev");
+
+const LOST_PAUSE_AFTER_S = 1.5;
+const LOST_RESUME_AFTER_S = 1.0;
+
 function loadSettings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -34,9 +40,25 @@ function loadImg(src) {
   return im;
 }
 
+const CAMERA_ERROR_COPY = {
+  denied: {
+    title: "카메라를 켜 주세요",
+    sub: "보호자님, 주소창의 카메라 아이콘에서 '허용'으로 바꾼 뒤 [다시 시도]를 눌러 주세요.",
+  },
+  nocam: {
+    title: "카메라를 찾지 못했어요",
+    sub: "카메라가 연결되어 있는지 확인한 뒤 [다시 시도]를 눌러 주세요.",
+  },
+  model: {
+    title: "몸 인식을 준비하지 못했어요",
+    sub: "인터넷 연결을 확인한 뒤 [다시 시도]를 눌러 주세요.",
+  },
+};
+
 class PangPangApp {
   constructor() {
     this.settings = loadSettings();
+    this.settings.devMode = DEV_URL && Boolean(this.settings.devMode);
     this.sound = new SoundEngine();
     this.sound.setVolume(this.settings.volume / 100);
 
@@ -45,6 +67,9 @@ class PangPangApp {
     this.cameraReady = false;
     this.cameraInitPromise = null;
     this.paused = false;
+    this.pauseReason = null; // 'user' | 'lost'
+    this.lostTimer = 0;
+    this.backTimer = 0;
     this.lastTime = performance.now();
 
     // Horizontal stage-select carousel state (8 games, 4 visible at once -> offsets 0..4)
@@ -115,11 +140,17 @@ class PangPangApp {
       albumSummary: document.getElementById("album-summary"),
       modalSettings: document.getElementById("modal-settings"),
       modalPause: document.getElementById("modal-pause"),
+      pauseTitle: document.getElementById("pause-title"),
+      pauseSub: document.getElementById("pause-sub"),
+      modalCameraError: document.getElementById("modal-camera-error"),
+      cameraErrorTitle: document.getElementById("camera-error-title"),
+      cameraErrorSub: document.getElementById("camera-error-sub"),
       setPlayers: document.getElementById("set-players"),
       setQuiet: document.getElementById("set-quiet"),
       setSpeed: document.getElementById("set-speed"),
       setVolume: document.getElementById("set-volume"),
       setDevMode: document.getElementById("set-dev-mode"),
+      devModeRow: document.getElementById("dev-mode-row"),
       tvGuideTip: document.getElementById("tv-guide-tip"),
       pauseBtn: document.getElementById("btn-pause"),
     };
@@ -300,13 +331,70 @@ class PangPangApp {
     this.cameraInitPromise = this.tracker
       .init(this.settings.players, { forcePointer: Boolean(this.settings.devMode) })
       .then(() => {
-        this.cameraReady = true;
         this.cameraInitPromise = null;
+        if (this.tracker.mode === "error") {
+          this.showCameraError(this.tracker.error);
+        } else {
+          this.cameraReady = true;
+        }
       })
       .catch(() => {
         this.cameraInitPromise = null;
       });
     return this.cameraInitPromise;
+  }
+
+  showCameraError(reason) {
+    const copy = CAMERA_ERROR_COPY[reason] || CAMERA_ERROR_COPY.model;
+    this.el.cameraErrorTitle.textContent = copy.title;
+    this.el.cameraErrorSub.textContent = copy.sub;
+    this.el.modalCameraError.classList.remove("hidden");
+  }
+
+  openPause(reason) {
+    this.paused = true;
+    this.pauseReason = reason;
+    this.backTimer = 0;
+    this.sound.pauseBgm();
+    const lost = reason === "lost";
+    this.el.pauseTitle.textContent = lost ? "어디 갔지?" : "잠깐 쉬어가기";
+    this.el.pauseSub.textContent = lost ? "화면 안으로 돌아오면 다시 시작해요!" : "";
+    this.el.pauseSub.classList.toggle("hidden", !lost);
+    this.el.modalPause.classList.remove("hidden");
+  }
+
+  closePause() {
+    this.paused = false;
+    this.pauseReason = null;
+    this.lostTimer = 0;
+    this.el.modalPause.classList.add("hidden");
+  }
+
+  /** 카메라가 도중에 끊기면(케이블 분리, 권한 회수) 오류 화면을 띄우고 게임은 멈춥니다. */
+  checkCameraDropped() {
+    if (!this.cameraReady || this.tracker.mode !== "error") return;
+    this.cameraReady = false;
+    if (this.screen === "ingame" && !this.paused && !this.engine.finished) this.openPause("user");
+    this.showCameraError(this.tracker.error);
+  }
+
+  /** 카메라로 플레이 중 아무도 안 보이면 자동 일시정지하고, 다시 보이면 자동으로 이어서 합니다. */
+  updatePresence(players, dt) {
+    if (this.tracker.mode !== "mediapipe" || this.engine.finished) {
+      this.lostTimer = 0;
+      return;
+    }
+    const present = players.length > 0;
+    if (!this.paused) {
+      this.lostTimer = present ? 0 : this.lostTimer + dt;
+      if (this.lostTimer >= LOST_PAUSE_AFTER_S) this.openPause("lost");
+    } else if (this.pauseReason === "lost") {
+      this.backTimer = present ? this.backTimer + dt : 0;
+      if (this.backTimer >= LOST_RESUME_AFTER_S) {
+        this.closePause();
+        this.sound.resumeBgm();
+      }
+    }
   }
 
   resizeCanvas() {
@@ -463,24 +551,39 @@ class PangPangApp {
     // 즉시 클릭으로 바로 일시정지!
     this.el.pauseBtn.addEventListener("click", () => {
       this.sound.playClick();
-      this.paused = true;
-      this.sound.pauseBgm();
-      this.el.modalPause.classList.remove("hidden");
+      this.openPause("user");
     });
 
     document.getElementById("btn-resume").addEventListener("click", () => {
       this.sound.playClick();
-      this.paused = false;
-      this.el.modalPause.classList.add("hidden");
+      this.closePause();
       this.sound.resumeBgm();
     });
     document.getElementById("btn-quit-to-select").addEventListener("click", () => {
       this.sound.playClick();
-      this.paused = false;
+      this.closePause();
       this.sound.setBgmAllowed(false);
       this.engine.stop();
-      this.el.modalPause.classList.add("hidden");
       this.showScreen("select");
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && this.screen === "ingame" && !this.paused && !this.engine.finished) {
+        this.openPause("user");
+      }
+    });
+
+    document.getElementById("btn-camera-retry").addEventListener("click", () => {
+      this.sound.playClick();
+      this.el.modalCameraError.classList.add("hidden");
+      this.ensureCameraReady();
+    });
+    document.getElementById("btn-camera-touch").addEventListener("click", () => {
+      this.sound.playClick();
+      this.el.modalCameraError.classList.add("hidden");
+      this.tracker.usePointer();
+      this.cameraReady = true;
+      this.el.screens.select.classList.remove("live-camera");
     });
 
     document.getElementById("btn-replay").addEventListener("click", () => {
@@ -527,6 +630,7 @@ class PangPangApp {
     });
     this.el.setQuiet.checked = this.settings.quietMode;
     this.el.setDevMode.checked = Boolean(this.settings.devMode);
+    this.el.devModeRow.classList.toggle("hidden", !DEV_URL);
     this.el.noiseBanner.classList.remove("hidden");
     this.el.noiseBanner.innerHTML = this.settings.quietMode
       ? `<img class="ui-ic" src="./assets/ui_hand.png" alt="" /> 한 손을 카드에 1.5초 올리거나 화살표·터치로 골라요! · <img class="ui-ic" src="./assets/ui_leaf.png" alt="" /> 층간소음 모드 ON`
@@ -561,7 +665,10 @@ class PangPangApp {
     const usesCamera = ["select", "ready", "countdown", "ingame", "clear"].includes(name);
     this.el.viewport.classList.toggle("hidden", !usesCamera);
     this.pixi.setVisible(["ingame", "clear"].includes(name));
-    this.el.screens.select.classList.toggle("live-camera", name === "select" && !this.settings.devMode);
+    this.el.screens.select.classList.toggle(
+      "live-camera",
+      name === "select" && !this.settings.devMode && this.tracker.mode !== "pointer"
+    );
 
     // Reset air-cursor dwell state & add 0.75s entry grace cooldown whenever changing screen
     this.dwellCard = null;
@@ -1000,7 +1107,7 @@ class PangPangApp {
   }
 
   startInGame() {
-    this.paused = false;
+    this.closePause();
     this.polaroidCuts = [];
     this.el.screens.clear.classList.remove("has-polaroids");
     this.el.polaroidAlbum?.classList.add("hidden");
@@ -1336,11 +1443,11 @@ class PangPangApp {
     let allOk = true;
     zones.forEach((z) => {
       const p = players.find((pl) => pl.id === z.idx) || (count === 1 ? players[0] : null);
-      const detected = Boolean(p);
+      const detected = Boolean(p) && this.tracker.mode === "mediapipe";
       const isOk = detected && (p.handsUp || this.readyHold[z.idx] > 1.1);
 
-      if (detected) {
-        this.readyHold[z.idx] += dt * (p.handsUp ? 2.2 : 0.75);
+      if (detected && p.handsUp) {
+        this.readyHold[z.idx] += dt * 2.2;
       } else {
         this.readyHold[z.idx] = Math.max(0, this.readyHold[z.idx] - dt);
       }
@@ -1493,6 +1600,7 @@ class PangPangApp {
     const w = window.innerWidth;
     const h = window.innerHeight;
 
+    this.checkCameraDropped();
     if (this.screen === "select") {
       if (!this.settings.devMode && this.cameraReady) {
         this.tracker.update(this.settings.players);
@@ -1526,6 +1634,7 @@ class PangPangApp {
           }
         }
       } else if (this.screen === "ingame" || this.screen === "clear") {
+        if (this.screen === "ingame") this.updatePresence(players, dt);
         if (!this.paused) {
           this.engine.update(dt, players, w, h);
         }

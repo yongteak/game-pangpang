@@ -1434,6 +1434,31 @@ html, body {
   gap: 12px;
   margin-top: 18px;
 }
+.modal-sub {
+  margin: 10px 0 0;
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--ink);
+  opacity: 0.78;
+  word-break: keep-all;
+}
+#modal-camera-error {
+  z-index: 110;
+}
+.camera-error-card {
+  width: min(460px, 92vw);
+}
+.camera-error-mascots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.camera-error-mascots img {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+}
 .settings-header {
   display: grid;
   grid-template-columns: 36px 1fr 36px;

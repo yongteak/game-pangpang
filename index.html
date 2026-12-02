@@ -455,9 +455,9 @@
           </div>
 
           <!-- 5) 개발자 모드 (카메라 없이 마우스 테스트) -->
-          <div class="setting-row">
+          <div class="setting-row hidden" id="dev-mode-row">
             <div class="setting-label"><img class="ui-ic s-ic-img" src="./assets/ui_gear.png" alt="" /> 개발자 모드 <span class="setting-sub">(마우스 테스트)</span></div>
-            <label class="ios-switch" data-hand-target="btn" data-hand-dwell="1.0">
+            <label class="ios-switch">
               <input type="checkbox" id="set-dev-mode" />
               <span class="slider"></span>
             </label>
@@ -477,12 +477,29 @@
     </div>
 
     <!-- 일시정지 간단 모달 (공중 핸드 + 터치 동시 지원) -->
-    <div id="modal-pause" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div id="modal-pause" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <div class="pause-card">
-        <h2>잠깐 쉬어가기</h2>
+        <h2 id="pause-title">잠깐 쉬어가기</h2>
+        <p id="pause-sub" class="modal-sub hidden"></p>
         <div class="pause-actions">
           <button id="btn-resume" class="btn-primary-yellow" data-hand-target="btn" data-hand-dwell="1.1"><img class="ui-ic" src="./assets/ui_play.png" alt="" /> 계속 놀기</button>
           <button id="btn-quit-to-select" class="btn-secondary-mint" data-hand-target="btn" data-hand-dwell="1.1"><img class="ui-ic ui-ic-gamepad" src="./assets/ui_gamepad.png" alt="" /> 다른 놀이</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 카메라·모션 인식 오류 (보호자용, 터치 조작) -->
+    <div id="modal-camera-error" class="modal-backdrop hidden" role="alertdialog" aria-modal="true" aria-labelledby="camera-error-title" aria-describedby="camera-error-sub">
+      <div class="pause-card camera-error-card">
+        <div class="camera-error-mascots" aria-hidden="true">
+          <img src="./assets/momo_head.png" alt="" />
+          <img src="./assets/popo_head.png" alt="" />
+        </div>
+        <h2 id="camera-error-title"></h2>
+        <p id="camera-error-sub" class="modal-sub"></p>
+        <div class="pause-actions">
+          <button id="btn-camera-retry" class="btn-primary-yellow"><img class="ui-ic" src="./assets/ui_replay.png" alt="" /> 다시 시도</button>
+          <button id="btn-camera-touch" class="btn-secondary-mint"><img class="ui-ic" src="./assets/ui_hand.png" alt="" /> 터치로 놀기</button>
         </div>
       </div>
     </div>

@@ -869,12 +869,14 @@ struct SettingsModalView: View {
                             .handTarget("set_vol_up", hovered: hoveredGlobalTarget)
                         }
                     }
+                    #if DEBUG
                     Divider()
 
-                    // Row 5: Developer Mode (Hand + Touch)
+                    // Row 5: Developer Mode (touch only: the "debug_" id matches no air-cursor prefix, so a waving child can't flip it)
                     settingRow(asset: "ui_gear", title: "개발자 모드 (터치 테스트)") {
-                        togglePill(isOn: settings.devMode, id: "set_dev") { settings.devMode.toggle() }
+                        togglePill(isOn: settings.devMode, id: "debug_dev") { settings.devMode.toggle() }
                     }
+                    #endif
                 }
                 .padding(.horizontal, 24)
                 .padding(.vertical, 18)

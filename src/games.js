@@ -216,6 +216,7 @@ export class MiniGameEngine {
     this.finishTimerId = null;
     this.gameId = gameId;
     this.settings = { ...settings };
+    this.hands = [];
     this.score = 0;
     this.elapsed = 0;
     this.finished = false;

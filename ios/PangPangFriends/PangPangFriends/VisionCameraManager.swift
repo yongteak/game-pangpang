@@ -18,12 +18,16 @@ final class VisionCameraManager: NSObject, ObservableObject {
     @Published var airCursor = AirCursorState()
     @Published var statusText: String = "카메라 준비 중..."
     @Published var isUsingCamera: Bool = false
+    @Published var permissionDenied: Bool = false
+    /// Main thread. Fires after ~1.5s with no tracked body (repeating while absent) or when the capture session is interrupted.
+    var onTrackingLost: (() -> Void)?
 
     // Thread-safe high-rate snapshot for SpriteKit 60fps loop (zero SwiftUI objectWillChange overhead!)
     private let poseLock = NSLock()
     private var latestPlayersSnapshot: [PlayerPose] = []
     private var publishMode: UIPublishMode = .cursorOnly
     private var lastVisionTime: CFTimeInterval = 0
+    private var lastPresenceTime: CFTimeInterval = 0 // visionQueue-owned
     private let minVisionInterval: CFTimeInterval = 0.032 // Cap Vision inference cleanly at ~30fps so GPU/Metal & touch stay silky!
 
     // Phase 4 Polaroid Snapshot: captured ONLY on the 1 single frame requested, strictly on visionQueue!
@@ -63,6 +67,35 @@ final class VisionCameraManager: NSObject, ObservableObject {
         pendingSnapshotCenter = cropCenter
         pendingSnapshotCompletion = completion
         poseLock.unlock()
+    }
+
+    override init() {
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(handleSessionInterrupted), name: AVCaptureSession.wasInterruptedNotification, object: session)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleSessionRuntimeError), name: AVCaptureSession.runtimeErrorNotification, object: session)
+    }
+
+    @objc private func handleSessionInterrupted(_ note: Notification) {
+        DispatchQueue.main.async { self.onTrackingLost?() }
+    }
+
+    @objc private func handleSessionRuntimeError(_ note: Notification) {
+        DispatchQueue.main.async { self.onTrackingLost?() }
+        sessionQueue.asyncAfter(deadline: .now() + 1.0) {
+            if self.desiredCameraRunning && !self.session.isRunning {
+                self.session.startRunning()
+            }
+        }
+    }
+
+    private func notePresence(_ count: Int, at now: CFTimeInterval) {
+        guard count == 0 else {
+            lastPresenceTime = now
+            return
+        }
+        guard now - lastPresenceTime >= 1.5 else { return }
+        lastPresenceTime = now
+        DispatchQueue.main.async { self.onTrackingLost?() }
     }
 
     func snapshotPlayers() -> [PlayerPose] {
@@ -467,6 +500,7 @@ final class VisionCameraManager: NSObject, ObservableObject {
                 } else {
                     DispatchQueue.main.async {
                         self?.isUsingCamera = false
+                        self?.permissionDenied = true
                         self?.statusText = "카메라 권한 없음 · 터치 테스트 모드"
                     }
                 }
@@ -474,6 +508,7 @@ final class VisionCameraManager: NSObject, ObservableObject {
         default:
             DispatchQueue.main.async {
                 self.isUsingCamera = false
+                self.permissionDenied = true
                 self.statusText = "설정에서 카메라 권한을 허용해 주세요"
             }
         }
@@ -522,6 +557,9 @@ final class VisionCameraManager: NSObject, ObservableObject {
             let stillWanted = self.desiredCameraRunning
             DispatchQueue.main.async {
                 guard stillWanted else { return }
+                if self.permissionDenied {
+                    self.permissionDenied = false
+                }
                 if !self.isUsingCamera {
                     self.isUsingCamera = true
                 }
@@ -682,6 +720,7 @@ extension VisionCameraManager: AVCaptureVideoDataOutputSampleBufferDelegate {
                 latestPlayersSnapshot = []
                 let mode = publishMode
                 poseLock.unlock()
+                notePresence(0, at: frameNow)
 
                 guard mode != .none else { return }
                 let nextCursor = self.computeAirCursor(from: [])
@@ -1198,6 +1237,7 @@ extension VisionCameraManager: AVCaptureVideoDataOutputSampleBufferDelegate {
             latestPlayersSnapshot = limited
             let mode = publishMode
             poseLock.unlock()
+            notePresence(limited.count, at: frameNow)
 
             guard mode != .none else { return }
 

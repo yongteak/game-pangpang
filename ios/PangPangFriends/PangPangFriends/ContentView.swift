@@ -10,6 +10,8 @@ struct ContentView: View {
     @State private var selectedGame: GameType = .fruit
     @State private var showSettings = false
     @State private var showPause = false
+    @State private var pausedForLostPlayer = false
+    @State private var cameraNoticeDismissed = false
 
     // Global Single-Hand Air Cursor state (works across Select top bar, Settings, Ready, Clear & Pause!)
     @State private var handTargets: [String: CGRect] = [:]
@@ -117,10 +119,7 @@ struct ContentView: View {
                                 progressTotal: progressTotal,
                                 calloutText: calloutText,
                                 calloutVisible: calloutVisible,
-                                onPause: {
-                                    scene.setPausedState(true)
-                                    showPause = true
-                                }
+                                onPause: { pauseGame(playerLost: false) }
                             )
                         }
 
@@ -130,12 +129,7 @@ struct ContentView: View {
                                 poseSnapshots: (selectedGame == .animal || selectedGame == .wall) ? poseSnapshots : [],
                                 hoveredGlobalTarget: hoveredGlobalTarget,
                                 onReplay: { startCountdown() },
-                                onOtherGame: {
-                                    poseSnapshots = []
-                                    scene.stopGame()
-                                    if settings.devMode { camera.stopCamera() }
-                                    screen = .select
-                                }
+                                onOtherGame: { quitToSelect() }
                             )
                         }
                     }
@@ -163,20 +157,15 @@ struct ContentView: View {
 
             if showPause {
                 PauseModalView(
+                    playerLost: pausedForLostPlayer,
                     hoveredGlobalTarget: hoveredGlobalTarget,
-                    onResume: {
-                        showPause = false
-                        scene.setPausedState(false)
-                        SoundEngine.shared.resumeBgm()
-                    },
-                    onQuit: {
-                        showPause = false
-                        SoundEngine.shared.setBgmAllowed(false)
-                        scene.stopGame()
-                        if settings.devMode { camera.stopCamera() }
-                        screen = .select
-                    }
+                    onResume: { resumeGame() },
+                    onQuit: { quitToSelect() }
                 )
+            }
+
+            if camera.permissionDenied && !settings.devMode && !cameraNoticeDismissed && screen != .home {
+                CameraPermissionNoticeView(onTouchPlay: { cameraNoticeDismissed = true })
             }
 
             // Global Single-Hand Air Cursor Ring Overlay (Settings / Pause / Clear / Ready / Select Top Bar)
@@ -229,6 +218,7 @@ struct ContentView: View {
             wireScene()
             syncCameraPublishMode()
             syncGlobalAirCursorLoop()
+            syncIdleTimer()
         }
         .onDisappear {
             globalAirTimer?.invalidate()
@@ -241,6 +231,7 @@ struct ContentView: View {
             if hoveredGlobalTarget != nil { hoveredGlobalTarget = nil }
             syncCameraPublishMode()
             syncGlobalAirCursorLoop()
+            syncIdleTimer()
             let isPlaying = (newScreen == .inGame)
             SoundEngine.shared.setBgmAllowed(isPlaying)
             if !isPlaying && newScreen != .clear {
@@ -260,18 +251,51 @@ struct ContentView: View {
             if hoveredGlobalTarget != nil { hoveredGlobalTarget = nil }
             syncCameraPublishMode()
             syncGlobalAirCursorLoop()
+            syncIdleTimer()
         }
         .onChange(of: settings.players) { _, newPlayers in
             camera.setExpectedPlayers(newPlayers)
         }
-        // 앱이 백그라운드로 내려가거나 화면 꺼지면 BGM 즉시 일시정지
+        // 앱이 백그라운드로 내려가거나 화면 꺼지면 BGM 즉시 일시정지 + 게임은 일시정지 모달, 카운트다운은 준비 화면으로
         .onChange(of: scenePhase) { _, phase in
+            syncIdleTimer()
             if phase != .active {
                 SoundEngine.shared.pauseBgm()
-            } else if screen == .inGame && !showPause {
-                SoundEngine.shared.resumeBgm()
+                if screen == .inGame && !showPause {
+                    pauseGame(playerLost: false)
+                } else if screen == .countdown {
+                    enterReadyScreen()
+                }
+            } else if camera.permissionDenied && !settings.devMode && screen != .home {
+                camera.start(expectedPlayers: settings.players, devMode: false)
             }
         }
+    }
+
+    private func syncIdleTimer() {
+        let handsFree = [AppScreen.ready, .countdown, .inGame, .clear].contains(screen)
+        UIApplication.shared.isIdleTimerDisabled = scenePhase == .active && !showPause && handsFree
+    }
+
+    private func pauseGame(playerLost: Bool) {
+        scene.setPausedState(true)
+        pausedForLostPlayer = playerLost
+        showPause = true
+    }
+
+    private func resumeGame() {
+        showPause = false
+        scene.setPausedState(false)
+        SoundEngine.shared.resumeBgm()
+    }
+
+    private func quitToSelect() {
+        showPause = false
+        poseSnapshots = []
+        SoundEngine.shared.setBgmAllowed(false)
+        scene.stopGame()
+        if settings.devMode { camera.stopCamera() }
+        screen = .select
     }
 
     private var shouldShowGlobalAirCursor: Bool {
@@ -405,33 +429,24 @@ struct ContentView: View {
         case "set_vol_up":
             settings.volume = min(1, settings.volume + 0.2)
             SoundEngine.shared.volume = Float(settings.volume)
-        case "set_dev": settings.devMode.toggle()
         case "ready_back":
             stopReadyLoop()
             if settings.devMode { camera.stopCamera() }
             screen = .select
         case "ready_skip": startCountdown()
         case "clear_replay": startCountdown()
-        case "clear_other":
-            scene.stopGame()
-            if settings.devMode { camera.stopCamera() }
-            screen = .select
-        case "pause_resume":
-            showPause = false
-            scene.setPausedState(false)
-            SoundEngine.shared.resumeBgm()
-        case "pause_quit":
-            showPause = false
-            SoundEngine.shared.setBgmAllowed(false)
-            scene.stopGame()
-            if settings.devMode { camera.stopCamera() }
-            screen = .select
+        case "clear_other", "pause_quit": quitToSelect()
+        case "pause_resume": resumeGame()
         default: break
         }
     }
 
     private func wireScene() {
         scene.cameraManager = camera
+        camera.onTrackingLost = {
+            guard UIApplication.shared.applicationState == .active, screen == .inGame, !showPause, camera.isUsingCamera, !settings.devMode else { return }
+            pauseGame(playerLost: true)
+        }
         scene.onScore = { val in
             DispatchQueue.main.async {
                 if score != val { score = val }
@@ -505,11 +520,12 @@ struct ContentView: View {
             guard screen == .ready else { return }
             camera.tickDevMode()
             let count = settings.players
-            let activePlayers = camera.snapshotPlayers()
+            // Only a real camera body can auto-pass Ready; touch/dev fake players would pass with nobody there ("바로 시작" covers touch play).
+            let activePlayers = camera.isUsingCamera ? camera.snapshotPlayers() : []
             var allReady = true
             for i in 0..<count {
-                if let p = activePlayers.first(where: { $0.id == i }) ?? (count == 1 ? activePlayers.first : nil) {
-                    readyHold[i] = min(1.5, readyHold[i] + (p.handsUp ? 0.11 : 0.035))
+                if let p = activePlayers.first(where: { $0.id == i }) ?? (count == 1 ? activePlayers.first : nil), p.handsUp {
+                    readyHold[i] = min(1.5, readyHold[i] + 0.11)
                 } else {
                     readyHold[i] = max(0, readyHold[i] - 0.05)
                 }
@@ -1122,6 +1138,7 @@ private struct PolaroidCardView: View {
 }
 
 struct PauseModalView: View {
+    var playerLost = false
     var hoveredGlobalTarget: String? = nil
     let onResume: () -> Void
     let onQuit: () -> Void
@@ -1130,8 +1147,14 @@ struct PauseModalView: View {
         ZStack {
             Color.black.opacity(0.38).ignoresSafeArea()
             VStack(spacing: 14) {
-                Text("잠깐 쉬어가기")
-                    .font(AppFont.swiftUIFont(size: 28))
+                if playerLost {
+                    HStack(spacing: -8) {
+                        BundleImage.swiftUIImage(named: "momo_head").resizable().scaledToFit().frame(width: 50)
+                        BundleImage.swiftUIImage(named: "popo_head").resizable().scaledToFit().frame(width: 54)
+                    }
+                }
+                Text(playerLost ? "어디 갔지? 화면 안으로 돌아와요!" : "잠깐 쉬어가기")
+                    .font(AppFont.swiftUIFont(size: playerLost ? 24 : 28))
                     .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
                 Button(action: { SoundEngine.shared.playClick(); onResume() }) {
                     HStack(spacing: 8) {
@@ -1191,5 +1214,64 @@ struct PauseModalView: View {
             .background(.white, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .shadow(color: .black.opacity(0.2), radius: 20, y: 10)
         }
+    }
+}
+
+struct CameraPermissionNoticeView: View {
+    let onTouchPlay: () -> Void
+    @State private var holding = false
+
+    private let accent = Color(red: 0.26, green: 0.77, blue: 0.86)
+
+    var body: some View {
+        ZStack {
+            Color(red: 0.97, green: 0.98, blue: 0.99).ignoresSafeArea()
+            VStack(spacing: 12) {
+                HStack(spacing: -14) {
+                    BundleImage.swiftUIImage(named: "momo").resizable().scaledToFit().frame(height: 100)
+                    BundleImage.swiftUIImage(named: "popo").resizable().scaledToFit().frame(height: 100)
+                }
+                Text("카메라를 켜야 몸으로 놀 수 있어요")
+                    .font(AppFont.swiftUIFont(size: 26))
+                    .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
+                Text("보호자님, 설정에서 카메라를 허용해 주세요")
+                    .font(AppFont.swiftUIFont(size: 16))
+                    .foregroundStyle(Color(red: 0.35, green: 0.42, blue: 0.52))
+                HStack(spacing: 14) {
+                    Text(holding ? "계속 누르고 있어요..." : "설정 열기 (어른이 2초 꾹)")
+                        .font(AppFont.swiftUIFont(size: 17))
+                        .foregroundStyle(.white)
+                        .frame(width: 250, height: 50)
+                        .background {
+                            GeometryReader { g in
+                                ZStack(alignment: .leading) {
+                                    Rectangle().fill(accent.opacity(0.55))
+                                    Rectangle().fill(accent).frame(width: holding ? g.size.width : 0)
+                                }
+                            }
+                        }
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(.white.opacity(0.78), lineWidth: 2.5))
+                        .onLongPressGesture(minimumDuration: 2, perform: openSettings, onPressingChanged: { pressing in
+                            withAnimation(pressing ? .linear(duration: 2) : .easeOut(duration: 0.2)) { holding = pressing }
+                        })
+
+                    Button(action: { SoundEngine.shared.playClick(); onTouchPlay() }) {
+                        Text("터치로 놀기")
+                            .font(AppFont.swiftUIFont(size: 19))
+                            .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
+                            .frame(width: 180, height: 50)
+                            .background(Color(white: 0.92), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 6)
+            }
+        }
+    }
+
+    private func openSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 }

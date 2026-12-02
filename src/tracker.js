@@ -1,7 +1,7 @@
 /**
  * Real-time 1~2 player camera pose tracker powered by MediaPipe PoseLandmarker
- * (runs locally in browser), with automatic mouse/touch fallback so it works
- * even on devices without a camera or offline.
+ * (runs locally in browser). Mouse/touch simulation runs only in pointer mode
+ * (developer mode, or when a parent picks touch play after a camera error).
  */
 
 const MEDIAPIPE_BUNDLE =
@@ -10,14 +10,39 @@ const MEDIAPIPE_WASM =
   "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
 const POSE_MODEL =
   "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+const MODEL_LOAD_TIMEOUT_MS = 15000;
+
+const CAMERA_ERROR_STATUS = {
+  denied: "카메라 권한이 꺼져 있어요",
+  nocam: "카메라를 찾지 못했어요",
+  model: "모션 인식 준비에 실패했어요",
+};
+
+function withTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`timed out after ${ms}ms`)), ms);
+    promise.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      }
+    );
+  });
+}
 
 export class PoseTracker {
   constructor(videoEl, onStatus) {
     this.video = videoEl;
     this.onStatus = onStatus || (() => {});
     this.landmarker = null;
+    this.landmarkerPromise = null;
     this.stream = null;
-    this.mode = "idle"; // 'mediapipe' | 'pointer'
+    this.mode = "idle"; // 'idle' | 'loading' | 'mediapipe' | 'pointer' | 'error'
+    this.error = null; // 'denied' | 'nocam' | 'model' while mode === 'error'
     this.lastVideoTime = -1;
 
     // Normalized [0..1] player states (mirrored X + aspect-fill mapped to match <video object-fit: cover>)
@@ -471,13 +496,17 @@ export class PoseTracker {
     if (forcePointer) {
       this.stop();
       this.mode = "pointer";
+      this.error = null;
       this.onStatus("🛠️ 개발자 모드 · 마우스로 자유롭게 테스트하세요!");
       return;
     }
 
+    this.mode = "loading";
+    this.error = null;
     this.onStatus("카메라 연결 중...");
 
     // 1) Request front camera
+    this.stop();
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
         video: {
@@ -488,37 +517,77 @@ export class PoseTracker {
         audio: false,
       });
       this.video.srcObject = this.stream;
+      const track = this.stream.getVideoTracks()[0];
+      track?.addEventListener("ended", () => {
+        if (this.stream?.getVideoTracks()[0] !== track) return;
+        this.stop();
+        this.fail("nocam");
+      });
       await this.video.play();
     } catch (err) {
-      console.warn("Camera unavailable, switching to pointer simulation:", err);
-      this.mode = "pointer";
-      this.onStatus("마우스·터치 체험 모드 (카메라 권한 없음)");
+      console.warn("Camera unavailable:", err);
+      this.stop();
+      const denied = err?.name === "NotAllowedError" || err?.name === "SecurityError";
+      this.fail(denied ? "denied" : "nocam");
       return;
     }
 
     // 2) Load MediaPipe PoseLandmarker (up to 2 players, stricter confidence to prevent ghost duplicates)
-    this.onStatus("AI 모션 인식 모델 불러오는 중...");
-    try {
-      const vision = await import(/* @vite-ignore */ MEDIAPIPE_BUNDLE);
-      const fileset = await vision.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM);
-      this.landmarker = await vision.PoseLandmarker.createFromOptions(fileset, {
-        baseOptions: {
-          modelAssetPath: POSE_MODEL,
-          delegate: "GPU",
-        },
+    if (!this.landmarker) {
+      this.onStatus("AI 모션 인식 모델 불러오는 중...");
+      // A timed-out load keeps running; a retry awaits the same promise instead of starting a second landmarker.
+      this.landmarkerPromise ||= this.createLandmarker().then(
+        (lm) => (this.landmarker = lm),
+        (err) => {
+          this.landmarkerPromise = null;
+          throw err;
+        }
+      );
+      try {
+        await withTimeout(this.landmarkerPromise, MODEL_LOAD_TIMEOUT_MS);
+      } catch (err) {
+        console.warn("MediaPipe load failed:", err);
+        this.stop();
+        this.fail("model");
+        return;
+      }
+    }
+    this.mode = "mediapipe";
+    this.onStatus("AI 카메라 인식 준비 완료!");
+  }
+
+  async createLandmarker() {
+    const vision = await import(/* @vite-ignore */ MEDIAPIPE_BUNDLE);
+    const fileset = await vision.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM);
+    const create = (delegate) =>
+      vision.PoseLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: POSE_MODEL, delegate },
         runningMode: "VIDEO",
         numPoses: 2,
         minPoseDetectionConfidence: 0.55,
         minPosePresenceConfidence: 0.55,
         minTrackingConfidence: 0.50,
       });
-      this.mode = "mediapipe";
-      this.onStatus("AI 카메라 인식 준비 완료!");
+    try {
+      return await create("GPU");
     } catch (err) {
-      console.warn("MediaPipe load failed, using pointer fallback:", err);
-      this.mode = "pointer";
-      this.onStatus("오프라인/마우스 체험 모드");
+      console.warn("GPU delegate failed, retrying on CPU:", err);
+      return create("CPU");
     }
+  }
+
+  fail(reason) {
+    this.mode = "error";
+    this.error = reason;
+    this.onStatus(CAMERA_ERROR_STATUS[reason]);
+  }
+
+  /** 보호자가 오류 화면에서 '터치로 놀기'를 고른 경우: 카메라 없이 마우스·터치 입력으로 플레이 */
+  usePointer() {
+    this.stop();
+    this.mode = "pointer";
+    this.error = null;
+    this.onStatus("마우스·터치 체험 모드");
   }
 
   stop() {
@@ -856,7 +925,9 @@ export class PoseTracker {
       return this.players;
     }
 
-    // Fallback: Pointer/Touch simulation (supports full 14-joint skeleton & metrics for 1P/2P testing!)
+    if (this.mode !== "pointer") return [];
+
+    // Pointer/Touch simulation (supports full 14-joint skeleton & metrics for 1P/2P testing!)
     const px = this.pointerPos.x;
     const py = this.pointerPos.y;
     const vel = this.pointerVel;

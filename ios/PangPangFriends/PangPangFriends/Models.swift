@@ -125,6 +125,12 @@ final class AppSettings: ObservableObject {
     @AppStorage("pp_volume") var volume: Double = 0.8
     @AppStorage("pp_devMode") var devMode: Bool = false
 
+    init() {
+        #if !DEBUG
+        devMode = false
+        #endif
+    }
+
     var speed: PlaySpeed {
         get { PlaySpeed(rawValue: speedRaw) ?? .normal }
         set { speedRaw = newValue.rawValue; objectWillChange.send() }

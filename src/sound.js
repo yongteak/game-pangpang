@@ -46,9 +46,11 @@ export class SoundEngine {
     this.sfxLoading = false;
 
     // Immediately pause BGM if browser tab goes hidden or device sleeps
+    // Tracked apart from bgmPaused so a hidden-tab pause never overrides (or is mistaken for) a user pause.
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
-        this.pauseBgm();
+        this.bgmAudio?.pause();
+        this.stopFallbackSynth();
       } else if (this.bgmAllowed && !this.bgmPaused) {
         this.resumeBgm();
       }

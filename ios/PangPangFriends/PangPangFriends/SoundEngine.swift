@@ -17,6 +17,7 @@ final class SoundEngine {
     private var bgmPlayer: AVAudioPlayer?
     private var currentTrack: String?
     private var bgmAllowed: Bool = false
+    private var bgmPaused: Bool = false
 
     // Preloaded in-memory SFX data + reusable polyphonic player pool on dedicated audioQueue (0ms main-thread impact!)
     private var sfxDataCache: [String: Data] = [:]
@@ -70,7 +71,7 @@ final class SoundEngine {
                 if self.engine.isRunning { self.engine.pause() }
             } else if type == .ended {
                 self.recoverAudioEngine()
-                if self.bgmAllowed {
+                if self.bgmAllowed && !self.bgmPaused {
                     self.bgmPlayer?.play()
                 }
             }
@@ -215,6 +216,7 @@ final class SoundEngine {
 
     func pauseBgm() {
         audioQueue.async {
+            self.bgmPaused = true
             self.bgmPlayer?.pause()
         }
     }
@@ -223,6 +225,7 @@ final class SoundEngine {
         let vol = volume
         audioQueue.async {
             guard self.bgmAllowed else { return }
+            self.bgmPaused = false
             self.bgmPlayer?.volume = min(1.0, vol * 0.55)
             self.bgmPlayer?.play()
         }
@@ -250,6 +253,7 @@ final class SoundEngine {
         bgmPlayer?.stop()
         bgmPlayer = nil
         currentTrack = nil
+        bgmPaused = false
     }
 
     // MARK: - Low-latency Synthesized SFX (offloaded to audioQueue so main thread never blocks)
