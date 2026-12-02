@@ -1198,15 +1198,16 @@ final class KidsGameScene: SKScene {
         let themeIndex: Int // 0 = sky+yellow, 1 = rainbow stripes, 2 = gold fever
     }
     private enum WallPhase {
-        case countdown
+        case spawn
+        case approach
         case rush
         case passZoom
         case bounceRecoil
     }
     private var wallDeck: [WallRoundItem] = []
     private var wallIndex: Int = 0
-    private var wallPhase: WallPhase = .countdown
-    private var wallPhaseTimer: CGFloat = 5.0
+    private var wallPhase: WallPhase = .spawn
+    private var wallPhaseTimer: CGFloat = 0.55
     private var wallLastCountdownSec: Int = 6
     private var wallCombo: Int = 0
     private var wallMaxCombo: Int = 0
@@ -1592,8 +1593,8 @@ final class KidsGameScene: SKScene {
         // Reset Game 8 (Wall Smash)
         wallDeck.removeAll()
         wallIndex = 0
-        wallPhase = .countdown
-        wallPhaseTimer = 5.0
+        wallPhase = .spawn
+        wallPhaseTimer = 0.55
         wallLastCountdownSec = 6
         wallCombo = 0
         wallMaxCombo = 0
@@ -6280,10 +6281,7 @@ final class KidsGameScene: SKScene {
     }
 
     private func evaluateWallCoopPose(players: [PlayerPose], spec: WallPoseSpec) -> Bool {
-        guard players.count >= 2 else {
-            if let p = players.first { return p.handsUp || evaluateWallPose(p, spec: spec) }
-            return false
-        }
+        guard players.count >= 2 else { return false }
         let sorted = players.sorted { $0.centerX < $1.centerX }
         let pL = sorted[0]
         let pR = sorted[1]
@@ -6655,17 +6653,20 @@ final class KidsGameScene: SKScene {
         wallMatchedTex = bakeSingleWallTexture(item: item, matched: true)
         wallLastFitTextureFlag = false
         if let sp = wallSprite, let tex = wallNormalTex {
+            sp.setScale(1.0)
             sp.texture = tex
-            applyFullViewportWallSize(sp, tex: tex)
+            sp.size = tex.size()
+            let cs = wallCoverScale(for: tex)
+            sp.setScale(cs * (1.0 / 6.2))
         }
     }
 
-    /// Sizes `wallSprite` at scale 1.0 to fill 106% of the entire screen while preserving aspect ratio (zero distortion, full-screen coverage at impact!).
-    private func applyFullViewportWallSize(_ sp: SKSpriteNode, tex: SKTexture) {
+    /// Returns the scale factor at which `tex` fills 100% of the viewport while preserving aspect ratio.
+    /// NEVER assign `sp.size` per-frame while `xScale != 1.0` (SpriteKit divides by xScale and cancels setScale!).
+    private func wallCoverScale(for tex: SKTexture) -> CGFloat {
         let texW = max(1.0, tex.size().width)
         let texH = max(1.0, tex.size().height)
-        let coverScale = max((size.width * 1.06) / texW, (size.height * 1.06) / texH)
-        sp.size = CGSize(width: texW * coverScale, height: texH * coverScale)
+        return max(size.width / texW, size.height / texH)
     }
 
     /// Pre-bakes the 3D perspective glowing studio runway ONCE per size/mode (ZERO per-frame tessellation!)
@@ -6850,8 +6851,8 @@ final class KidsGameScene: SKScene {
     private func setupWallSmashGame() {
         wallDeck = buildWallSmashDeck()
         wallIndex = 0
-        wallPhase = .countdown
-        wallPhaseTimer = 5.0
+        wallPhase = .spawn
+        wallPhaseTimer = 0.55
         wallLastCountdownSec = 6
         wallCombo = 0
         wallMaxCombo = 0
@@ -7054,8 +7055,8 @@ final class KidsGameScene: SKScene {
         }
 
         let next = wallDeck[wallIndex]
-        wallPhase = .countdown
-        wallPhaseTimer = 5.0
+        wallPhase = .spawn
+        wallPhaseTimer = 0.55
         wallLastCountdownSec = 6
         wallFitP1 = false
         wallFitP2 = false
@@ -7104,8 +7105,9 @@ final class KidsGameScene: SKScene {
 
         // 1) Evaluate real-time pose fit for active player(s)
         let sortedPlayers = players.sorted { $0.centerX < $1.centerX }
-        let p1Pose = sortedPlayers.first
-        let p2Pose = sortedPlayers.count >= 2 ? sortedPlayers[1] : nil
+        // Tracker slot ids stay with a child even if the two kids swap sides, so judge P1/P2 by id.
+        let p1Pose = players.first { $0.id == 0 }
+        let p2Pose = players.first { $0.id == 1 }
 
         let rawFitP1: Bool
         let rawFitP2: Bool
@@ -7122,11 +7124,11 @@ final class KidsGameScene: SKScene {
             }
         case .relay2P(let activeP):
             if activeP == 0 {
-                rawFitP1 = p1Pose.map { evaluateWallPose($0, spec: item.poseP1) } ?? players.contains { evaluateWallPose($0, spec: item.poseP1) }
+                rawFitP1 = p1Pose.map { evaluateWallPose($0, spec: item.poseP1) } ?? false
                 rawFitP2 = false
             } else {
                 rawFitP1 = false
-                rawFitP2 = p2Pose.map { evaluateWallPose($0, spec: item.poseP1) } ?? players.contains { evaluateWallPose($0, spec: item.poseP1) }
+                rawFitP2 = p2Pose.map { evaluateWallPose($0, spec: item.poseP1) } ?? false
             }
         case .coop2P:
             let coopHit = evaluateWallCoopPose(players: players, spec: item.poseP1)
@@ -7242,45 +7244,81 @@ final class KidsGameScene: SKScene {
             }
         }
 
-        // 5) 2-Phase State Machine: Countdown (5s) -> Wall Rush (1.4s) -> Pass Zoom / Comical Bounce
-        // Center-anchored perspective: waits centered slightly below top HUD (0.45H, scale 0.44),
-        // then rushes straight into exact screen center (0.50W, 0.50H, scale 1.00 = 106% full-viewport coverage!).
-        if let sp = wallSprite, let tex = sp.texture {
-            applyFullViewportWallSize(sp, tex: tex)
+        // 5) 4-Phase 3D Continuous Perspective State Machine: spawn -> approach -> rush -> passZoom / bounceRecoil
+        // NEVER set `sp.size` per-frame! Compute `coverScale` once from texture size and multiply into `setScale(coverScale * s)`.
+        let coverScale: CGFloat
+        if let tex = wallSprite?.texture {
+            coverScale = wallCoverScale(for: tex)
+        } else {
+            coverScale = 1.0
         }
-        let isDualWall: Bool
-        if case .dual2P = item.kind { isDualWall = true } else { isDualWall = false }
-        let prepCenterY = size.height * (isCompactH ? 0.44 : 0.45)
+        // True 3D Continuous Perspective: s(z) = 1 / z
+        // Horizon Y in SpriteKit (y=0 bottom, y=H top): 0.64H -> descends smoothly to exact screen center 0.50H at impact!
+        let horizonY = size.height * (isCompactH ? 0.63 : 0.64)
         let centerY = size.height * 0.50
-        let prepScale: CGFloat = isDualWall ? 0.48 : 0.44
+        let approachDur: CGFloat = settings.speed == .slow ? 5.8 : (settings.speed == .fast ? 4.0 : 4.8)
+        let rushDur: CGFloat = settings.speed == .slow ? 1.45 : (settings.speed == .fast ? 1.0 : 1.2)
 
         switch wallPhase {
-        case .countdown:
+        case .spawn:
             wallPhaseTimer = max(0, wallPhaseTimer - dt)
-            let sec = max(1, Int(ceil(wallPhaseTimer)))
+            let p = max(0, min(1, 1.0 - (wallPhaseTimer / 0.55)))
+            let z = 6.2 - 1.2 * p
+            let s = 1.0 / z // 0.16 -> 0.20
+            let spawnLift = (0.20 - s) * size.height * 0.45
+            wallSprite?.position = CGPoint(x: size.width * 0.5, y: horizonY + spawnLift)
+            wallSprite?.setScale(coverScale * s)
+            wallSprite?.alpha = 0.78 * p
+            wallSprite?.zRotation = 0
+            wallSpeedLinesSprite?.alpha = 0
+
+            wallCountdownCircle?.isHidden = true
+            wallCountdownLbl?.isHidden = true
+
+            if wallPhaseTimer <= 0 {
+                wallPhase = .approach
+                wallPhaseTimer = approachDur
+                wallLastCountdownSec = 6
+            }
+
+        case .approach:
+            // The co-op finale needs both kids: hold the wall until two bodies are in frame.
+            var waitingForBoth = false
+            if case .coop2P = item.kind, players.count < 2 { waitingForBoth = true }
+            if !waitingForBoth { wallPhaseTimer = max(0, wallPhaseTimer - dt) }
+            let p = max(0, min(1, 1.0 - (wallPhaseTimer / approachDur)))
+            let z = 5.0 - 3.0 * p
+            let s = 1.0 / z // 0.20 -> 0.50 continuous optical approach!
+            let depthNorm = max(0, min(1, (s - 0.20) / (1.06 - 0.20)))
+            let wy = horizonY + (centerY - horizonY) * depthNorm
+
+            let sec = max(1, min(5, Int(ceil((wallPhaseTimer / approachDur) * 5.0))))
             if sec < wallLastCountdownSec {
                 wallLastCountdownSec = sec
                 if sec <= 3 { SoundEngine.shared.playCountdown(sec) }
                 else { SoundEngine.shared.playClick() }
             }
 
-            // Wall sits waiting centered at background depth
-            wallSprite?.position = CGPoint(x: size.width * 0.5, y: prepCenterY)
-            wallSprite?.setScale(prepScale + (fullFit ? 0.015 * sin(t * 10) : 0))
-            wallSprite?.alpha = 0.96
+            // Wall continuously glides closer along the 3D runway!
+            wallSprite?.position = CGPoint(x: size.width * 0.5, y: wy)
+            wallSprite?.setScale(coverScale * (s + (fullFit ? 0.012 * sin(t * 10) : 0)))
+            wallSprite?.alpha = 0.78 + 0.18 * p
             wallSprite?.zRotation = 0
             wallSpeedLinesSprite?.alpha = 0
 
-            // Large 3D golden countdown circle ("5".."1")
-            let cdY = subY - (isCompactH ? 42 : 52)
-            let frac = wallPhaseTimer - floor(wallPhaseTimer)
+            // Golden countdown medallion at the banner's left end: below the banner it covered the wall top
+            // (and raised-arm cutouts) late in the approach. The 5→1 count is a beat count, not seconds.
+            let cdBase: CGFloat = isCompactH ? 0.58 : 0.72
+            let cdX = size.width * 0.5 - 195 * hdrScale - 42 * cdBase - 8
+            let cdY = bannerY
+            let frac = (wallPhaseTimer / approachDur * 5.0) - floor(wallPhaseTimer / approachDur * 5.0)
             let cdPop = 1.0 + 0.14 * pow(frac, 2.0)
-            wallCountdownCircle?.isHidden = false
-            wallCountdownLbl?.isHidden = false
-            wallCountdownCircle?.position = CGPoint(x: size.width * 0.5, y: cdY)
-            wallCountdownCircle?.setScale((isCompactH ? 0.80 : 0.96) * cdPop)
-            wallCountdownLbl?.position = CGPoint(x: size.width * 0.5, y: cdY)
-            wallCountdownLbl?.setScale((isCompactH ? 0.80 : 0.96) * cdPop)
+            wallCountdownCircle?.isHidden = waitingForBoth
+            wallCountdownLbl?.isHidden = waitingForBoth
+            wallCountdownCircle?.position = CGPoint(x: cdX, y: cdY)
+            wallCountdownCircle?.setScale(cdBase * cdPop)
+            wallCountdownLbl?.position = CGPoint(x: cdX, y: cdY)
+            wallCountdownLbl?.setScale(cdBase * cdPop)
             setStickerLabel(wallCountdownLbl, text: "\(sec)", fontSize: 44, strokeColor: UIColor(red: 0.62, green: 0.28, blue: 0.0, alpha: 1), strokeWidth: 6.5, fillColor: .white)
 
             // Update banner & sub-pill only when text changes (0 unnecessary CoreText work!)
@@ -7288,17 +7326,19 @@ final class KidsGameScene: SKScene {
             let subTxt: String
             switch item.kind {
             case .single1P:
-                bannerTxt = "⏱️ 포즈를 잡아요! \(sec)초 뒤 벽 출발!  \(wallIndex + 1)/\(wallDeck.count)"
+                bannerTxt = "포즈를 잡아요! 벽이 와요!  \(wallIndex + 1)/\(wallDeck.count)"
                 subTxt = fullFit ? "✨ 딱 맞았어! 그대로 버텨!" : "\(item.poseP1.name) · \(item.poseP1.cue)"
             case .dual2P:
-                bannerTxt = "🌈 2인 동시 벽! \(sec)초 뒤 출발!  \(wallIndex + 1)/\(wallDeck.count)"
+                bannerTxt = "2인 동시 벽! 같이 포즈!  \(wallIndex + 1)/\(wallDeck.count)"
                 subTxt = fullFit ? "✨ 둘 다 딱 맞았어! 그대로 버텨!" : "P1 \(item.poseP1.name) · P2 \(item.poseP2?.name ?? "")"
             case .relay2P(let activeP):
                 let who = activeP == 0 ? "모모(P1)" : "포포(P2)"
-                bannerTxt = "🎯 \(who) 차례! \(sec)초 뒤 출발!  \(wallIndex + 1)/\(wallDeck.count)"
+                bannerTxt = "\(who) 차례!  \(wallIndex + 1)/\(wallDeck.count)"
                 subTxt = fullFit ? "✨ 딱 맞았어! 그대로 버텨!" : "\(item.poseP1.name) · \(item.poseP1.cue)"
             case .coop2P:
-                bannerTxt = "💖 2인 합체 거대 벽! \(sec)초 뒤 출발!  \(wallIndex + 1)/\(wallDeck.count)"
+                bannerTxt = waitingForBoth
+                    ? "둘 다 화면에 들어와요!  \(wallIndex + 1)/\(wallDeck.count)"
+                    : "합체 아치 벽! 둘이 함께!  \(wallIndex + 1)/\(wallDeck.count)"
                 subTxt = fullFit ? "✨ 합체 완성! 그대로 통과하자!" : item.poseP1.cue
             }
 
@@ -7314,7 +7354,7 @@ final class KidsGameScene: SKScene {
 
             if wallPhaseTimer <= 0 {
                 wallPhase = .rush
-                wallPhaseTimer = 1.40
+                wallPhaseTimer = rushDur
                 wallRushMatchedP1 = wallFitP1
                 wallRushMatchedP2 = wallFitP2
                 wallCountdownCircle?.isHidden = true
@@ -7324,14 +7364,14 @@ final class KidsGameScene: SKScene {
 
         case .rush:
             wallPhaseTimer = max(0, wallPhaseTimer - dt)
-            let progress = max(0, min(1, 1.0 - (wallPhaseTimer / 1.40)))
-            let k = progress * progress
-            // Center-anchored perspective rush: smoothly fills 100% of screen centered at (0.5W, 0.5H) at impact!
-            let s = prepScale + (1.00 - prepScale) * k
-            let wy = prepCenterY + (centerY - prepCenterY) * k
+            let progress = max(0, min(1, 1.0 - (wallPhaseTimer / rushDur)))
+            let z = 2.0 - (2.0 - (1.0 / 1.06)) * progress
+            let s = 1.0 / z // 0.50 -> 1.06 full-viewport cover at impact!
+            let depthNorm = max(0, min(1, (s - 0.20) / (1.06 - 0.20)))
+            let wy = horizonY + (centerY - horizonY) * depthNorm
             wallSprite?.position = CGPoint(x: size.width * 0.5, y: wy)
-            wallSprite?.setScale(s)
-            wallSprite?.alpha = 0.98
+            wallSprite?.setScale(coverScale * s)
+            wallSprite?.alpha = 0.96 + 0.04 * progress
             wallSpeedLinesSprite?.alpha = min(0.88, progress * 1.25)
 
             let rushBanner = "💨 벽 돌진!!  \(wallIndex + 1)/\(wallDeck.count)"
@@ -7421,9 +7461,9 @@ final class KidsGameScene: SKScene {
         case .passZoom:
             wallPhaseTimer = max(0, wallPhaseTimer - dt)
             let p = max(0, min(1, 1.0 - (wallPhaseTimer / 0.85)))
-            // Wall zooms symmetrically past all 4 edges from exact screen center (1.00 -> 2.35) and fades out!
+            // Wall zooms symmetrically past all 4 edges from exact screen center (1.06 -> 2.45) and fades out!
             wallSprite?.position = CGPoint(x: size.width * 0.5, y: centerY)
-            wallSprite?.setScale(1.00 + 1.35 * p * p)
+            wallSprite?.setScale(coverScale * (1.06 + 1.39 * p * p))
             wallSprite?.alpha = max(0, 1.0 - p * 1.15)
             wallSpeedLinesSprite?.alpha = max(0, 0.85 * (1.0 - p))
             if wallPhaseTimer <= 0 {
@@ -7433,12 +7473,12 @@ final class KidsGameScene: SKScene {
         case .bounceRecoil:
             wallPhaseTimer = max(0, wallPhaseTimer - dt)
             let p = max(0, min(1, 1.0 - (wallPhaseTimer / 0.95)))
-            // Comical rubbery foam bounce backward toward center with wobble!
+            // Comical rubbery foam bounce backward toward horizon with wobble!
             let wobble = sin(p * .pi * 5.0) * (1.0 - p) * 0.14
-            let s = 1.00 - 0.44 * sin(min(1, p * 1.35) * .pi * 0.5)
-            wallSprite?.setScale(max(0.50, s))
+            let s = 1.06 - 0.44 * sin(min(1, p * 1.35) * .pi * 0.5)
+            wallSprite?.setScale(coverScale * max(0.50, s))
             wallSprite?.zRotation = wobble
-            wallSprite?.position = CGPoint(x: size.width * 0.5, y: centerY + (prepCenterY - centerY) * p * 0.75)
+            wallSprite?.position = CGPoint(x: size.width * 0.5, y: centerY + (horizonY - centerY) * p * 0.45)
             wallSprite?.alpha = max(0, 1.0 - max(0, (p - 0.55) / 0.45))
             wallSpeedLinesSprite?.alpha = 0
             if wallPhaseTimer <= 0 {

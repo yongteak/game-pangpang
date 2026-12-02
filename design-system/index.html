@@ -977,17 +977,18 @@
       position: absolute;
       inset: 0;
       display: flex;
-      align-items: flex-end;
+      align-items: center;
       justify-content: center;
       pointer-events: none;
-      animation: simWallRush 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
+      transform-origin: 50% 50%;
     }
     .sim-wall-slab {
-      width: 88%;
-      height: 82%;
+      width: 100%;
+      height: 100%;
       border-radius: 26px 26px 0 0;
-      background: linear-gradient(180deg, rgba(56, 189, 248, 0.78), rgba(14, 116, 144, 0.88));
-      border: 5px solid #E0F2FE;
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.82), rgba(14, 116, 144, 0.90));
+      border: 6px solid #E0F2FE;
       border-bottom: none;
       box-shadow: 0 0 40px rgba(56, 189, 248, 0.45);
       display: flex;
@@ -1813,6 +1814,7 @@
       holdPct: 45,
       wallSec: 5,
       wallRushing: false,
+      wallScale: 0.22,
       wallFit: false,
       burstText: "",
       fever: false,
@@ -1830,7 +1832,7 @@
       { id: "uc_1p2p", icon: "../assets/momo_head.png", title: "2. 1P ↔ 2P 마스코트 글라이드", desc: "Home 인원 전환 애니메이션 디버깅" },
       { id: "uc_dwell", icon: "../assets/ui_hand.png", title: "3. 에어커서 1.5초 카드 드웰", desc: "손 호버 0→100% 충전 후 자동 선택" },
       { id: "uc_ready_cd", icon: "../assets/ui_timer.png", title: "4. Ready OK → 3·2·1 카운트다운", desc: "캡슐 순차 OK! 후 초대형 3-2-1 진입" },
-      { id: "uc_wall_rush", icon: "../assets/ui_sparkle.png", title: "5. 벽 뚫기! 5초 → 바닥 컷아웃 돌진", desc: "중앙 106% 줌인 + 통과 버스트(+20)" },
+      { id: "uc_wall_rush", icon: "../assets/ui_sparkle.png", title: "5. 벽 뚫기! 원경 → 접근 → 돌진", desc: "지평선(0.20)→접근(0.50)→풀스크린(1.06)" },
       { id: "uc_animal_hold", icon: "../assets/ui_star.png", title: "6. 동물 포즈 홀드바 → 완벽 성공", desc: "중앙 히어로 + 홀드바 0→100% 충전" },
       { id: "uc_combo_fever", icon: "../assets/ui_rainbow.png", title: "7. 5 COMBO 피버 버스트", desc: "콤보 펄스 + 레인보우 피버 HUD 검증" },
       { id: "uc_pause_flow", icon: "../assets/ui_pause.png", title: "8. 일시정지 모달 → 다른 놀이 복귀", desc: "In-Game 일시정지 → Pause 모달 전환 테스트" },
@@ -1993,10 +1995,14 @@
         `;
       } else if (sim.screen === "ingame") {
         const isWall = sim.selectedGameId === "wall";
+        const wScale = sim.wallScale || 0.22;
+        const wDepth = Math.max(0, Math.min(1, (wScale - 0.20) / (1.06 - 0.20)));
+        const wTranslateY = Math.round((1 - wDepth) * -46);
+        const wAlpha = Math.min(1, 0.74 + 0.26 * wDepth);
         html = `
           <div class="sim-screen" style="background:radial-gradient(circle at 50% 45%,#334155,#0F172A);color:#FFF;overflow:hidden;">
-            ${isWall && sim.wallRushing ? `
-              <div class="sim-wall-cutout">
+            ${isWall ? `
+              <div class="sim-wall-cutout" style="transform:translateY(${wTranslateY}px) scale(${wScale.toFixed(2)});opacity:${wAlpha.toFixed(2)};">
                 <div class="sim-wall-slab">
                   <div class="sim-cutout-hole ${sim.wallFit ? "fit" : ""}">
                     <img src="../assets/pose_starfish.png" style="width:68px;opacity:0.9;" alt="" />
@@ -2183,9 +2189,10 @@
         simDelay(3800, () => { sim.countdown = 3; renderSim(); });
         simDelay(4400, () => { sim.countdown = 2; renderSim(); });
         simDelay(5000, () => { sim.countdown = 1; renderSim(); });
-        simDelay(5600, () => { sim.countdown = 0; sim.screen = "ingame"; sim.wallSec = 3; sim.wallRushing = false; logSim("STEP", "Ready → In-Game (벽 뚫기!)"); renderSim(); });
-        simDelay(6400, () => { sim.wallRushing = true; sim.wallFit = true; logSim("WALL_RUSH", "바닥 컷아웃 중앙 106% 돌진!"); renderSim(); });
-        simDelay(7400, () => { sim.score += 20; sim.combo = 5; sim.burstText = "쏙! 완벽 통과!! +20"; logSim("PASS", "벽 통과 +20 (5 COMBO!)"); renderSim(); });
+        simDelay(5600, () => { sim.countdown = 0; sim.screen = "ingame"; sim.wallSec = 3; sim.wallScale = 0.20; sim.wallRushing = false; logSim("STEP", "Ready → In-Game (벽 지평선 출현 0.20)"); renderSim(); });
+        simDelay(6100, () => { sim.wallSec = 1; sim.wallScale = 0.48; sim.wallFit = true; logSim("APPROACH", "3D 원근 접근 (scale 0.48) + 포즈 일치"); renderSim(); });
+        simDelay(6700, () => { sim.wallRushing = true; sim.wallScale = 1.06; logSim("WALL_RUSH", "최종 가속 돌진 (106% 풀뷰포트)"); renderSim(); });
+        simDelay(7500, () => { sim.score += 20; sim.combo = 5; sim.burstText = "쏙! 완벽 통과!! +20"; logSim("PASS", "벽 통과 +20 (5 COMBO!)"); renderSim(); });
         simDelay(8800, () => { sim.burstText = ""; sim.screen = "clear"; sim.clearRevealed = 1; logSim("STEP", "In-Game → Clear Polaroid Album"); renderSim(); });
         simDelay(9200, () => { sim.clearRevealed = 2; renderSim(); });
         simDelay(9600, () => { sim.clearRevealed = 3; sim.activeUc = null; simAutoBtn.classList.remove("autoplay-on"); renderUcButtons(); renderSim(); logSim("DONE", "전체 플로우 시연 완료"); });
@@ -2217,14 +2224,16 @@
         simDelay(1550, () => { triggerReadyCountdown(); });
         simDelay(3800, () => { sim.activeUc = null; renderUcButtons(); });
       } else if (id === "uc_wall_rush") {
-        sim.screen = "ingame"; sim.selectedGameId = "wall"; sim.wallSec = 3; sim.wallRushing = false; sim.wallFit = false;
-        logSim("USE_CASE", "벽 뚫기! 5초 힌트 → 바닥 컷아웃 돌진");
+        sim.screen = "ingame"; sim.selectedGameId = "wall"; sim.wallSec = 5; sim.wallScale = 0.18; sim.wallRushing = false; sim.wallFit = false;
+        logSim("USE_CASE", "벽 뚫기! 지평선 출현(0.18) → 3D 원근 접근 → 풀스크린 돌진");
         renderSim();
-        simDelay(650, () => { sim.wallSec = 2; renderSim(); });
-        simDelay(1300, () => { sim.wallSec = 1; renderSim(); });
-        simDelay(1950, () => { sim.wallRushing = true; sim.wallFit = true; logSim("WALL_RUSH", "Center-anchored 106% full-viewport rush"); renderSim(); });
-        simDelay(3050, () => { sim.score += 20; sim.combo += 1; sim.burstText = "쏙! 완벽 통과!! +20"; renderSim(); logSim("PASS", "+20점 버스트!"); });
-        simDelay(4400, () => { sim.burstText = ""; sim.activeUc = null; renderUcButtons(); renderSim(); });
+        simDelay(550, () => { sim.wallSec = 4; sim.wallScale = 0.24; renderSim(); });
+        simDelay(1150, () => { sim.wallSec = 3; sim.wallScale = 0.31; sim.wallFit = true; logSim("APPROACH", "포즈 일치! 컷아웃 네온 글로우 (scale 0.31)"); renderSim(); });
+        simDelay(1750, () => { sim.wallSec = 2; sim.wallScale = 0.40; renderSim(); });
+        simDelay(2350, () => { sim.wallSec = 1; sim.wallScale = 0.50; renderSim(); });
+        simDelay(2950, () => { sim.wallRushing = true; sim.wallScale = 1.06; logSim("WALL_RUSH", "최종 가속 돌진 → 화면 106% 풀커버 판정!"); renderSim(); });
+        simDelay(3750, () => { sim.score += 20; sim.combo += 1; sim.burstText = "쏙! 완벽 통과!! +20"; renderSim(); logSim("PASS", "+20점 버스트!"); });
+        simDelay(5000, () => { sim.burstText = ""; sim.wallRushing = false; sim.wallScale = 0.20; sim.activeUc = null; renderUcButtons(); renderSim(); });
       } else if (id === "uc_animal_hold") {
         sim.screen = "ingame"; sim.selectedGameId = "animal"; sim.holdPct = 10; sim.wallRushing = false;
         logSim("USE_CASE", "동물 포즈 홀드바 충전 시뮬레이션");

@@ -392,23 +392,27 @@ export class MiniGameEngine {
       // GAME 8: Standalone "벽 뚫기!" (Wall Smash / Hole in the Wall — 52 Poses, Open-Bottom Floor Cutouts!)
       this.wallDeck = buildWallDeck(settings.players === 2, Boolean(settings.quietMode));
       this.wallIndex = 0;
-      this.wallPhase = "prep"; // "prep" (5s countdown) -> "rush" (1.4s acceleration) -> "result" (pass zoom / bounce)
-      this.wallPrepDuration = settings.speed === "slow" ? 5.8 : settings.speed === "fast" ? 4.4 : 5.0;
+      this.wallPhase = "spawn"; // "spawn" (0.55s horizon pop) -> "approach" (5s continuous 3D approach) -> "rush" (1.2s full-screen impact) -> "result"
+      this.wallSpawnDuration = 0.55;
+      this.wallSpawnElapsed = 0;
+      this.wallPrepDuration = settings.speed === "slow" ? 5.8 : settings.speed === "fast" ? 4.0 : 4.8;
       this.wallPrepTimer = this.wallPrepDuration;
-      this.wallLastTickSec = Math.ceil(this.wallPrepDuration);
-      this.wallRushDuration = settings.speed === "slow" ? 1.65 : settings.speed === "fast" ? 1.2 : 1.4;
+      this.wallLastTickSec = 6;
+      this.wallRushDuration = settings.speed === "slow" ? 1.45 : settings.speed === "fast" ? 1.0 : 1.2;
       this.wallRushElapsed = 0;
       this.wallResultTimer = 0;
       this.wallResultDuration = 1.45;
       this.wallOutcome = null; // "pass" | "half_pass" | "bounce"
-      this.wallScale = 0.38;
-      this.wallAlpha = 1.0;
+      this.wallZ = 6.2;
+      this.wallScale = 1.0 / 6.2;
+      this.wallAlpha = 0.0;
       this.wallBounceOffset = 0;
       this.wallFitP1 = false;
       this.wallFitP2 = false;
       this.wallFitRatio = 0;
       this.wallGraceP1 = 0;
       this.wallGraceP2 = 0;
+      this.wallWaitingForBoth = false;
       this.wallPassCount = 0;
       this.wallCombo = 0;
       this.wallMaxCombo = 0;
@@ -2252,12 +2256,15 @@ export class MiniGameEngine {
   evaluateCurrentWall(cur, players) {
     if (!cur) return { p1: false, p2: false, ratio: 0 };
     const sorted = (players || []).slice().sort((a, b) => (a.centerX ?? 0.5) - (b.centerX ?? 0.5));
+    // Tracker slot ids stay with a child even if the two kids swap sides, so judge P1/P2 by id.
+    const byId = (id) => (players || []).find((p) => p.id === id) || null;
+    const noMatch = { matched: false, score: 0 };
 
     if (cur.wallType === "dual") {
-      const p1Player = sorted[0] || null;
-      const p2Player = sorted[1] || sorted[0] || null;
-      const r1 = p1Player ? evaluateWallPose(p1Player, cur.poseP1) : { matched: false, score: 0 };
-      const r2 = sorted.length >= 2 && p2Player ? evaluateWallPose(p2Player, cur.poseP2) : { matched: false, score: 0 };
+      const p1Player = byId(0);
+      const p2Player = byId(1);
+      const r1 = p1Player ? evaluateWallPose(p1Player, cur.poseP1) : noMatch;
+      const r2 = p2Player ? evaluateWallPose(p2Player, cur.poseP2) : noMatch;
       const ratio = (r1.matched ? 0.5 : r1.score * 0.35) + (r2.matched ? 0.5 : r2.score * 0.35);
       return { p1: r1.matched, p2: r2.matched, ratio: Math.min(1, ratio) };
     }
@@ -2269,17 +2276,12 @@ export class MiniGameEngine {
 
     if (cur.wallType === "relay") {
       const targetPose = cur.poseActive || cur.poseP1 || cur.poseP2;
-      let anyMatch = false;
-      let bestScore = 0;
-      for (const pl of sorted) {
-        const res = evaluateWallPose(pl, targetPose);
-        if (res.matched) anyMatch = true;
-        if (res.score > bestScore) bestScore = res.score;
-      }
+      const turnPlayer = byId(cur.relayPlayer);
+      const res = turnPlayer ? evaluateWallPose(turnPlayer, targetPose) : noMatch;
       return {
-        p1: cur.relayPlayer === 0 ? anyMatch : false,
-        p2: cur.relayPlayer === 1 ? anyMatch : false,
-        ratio: anyMatch ? 1 : bestScore,
+        p1: cur.relayPlayer === 0 && res.matched,
+        p2: cur.relayPlayer === 1 && res.matched,
+        ratio: res.matched ? 1 : res.score,
       };
     }
 
@@ -2298,10 +2300,13 @@ export class MiniGameEngine {
     const cur = this.wallDeck?.[this.wallIndex];
     if (!cur) return;
 
-    // Step 1: 5-Second Prep & Countdown (Wall waits in background at scale = 0.38)
-    if (this.wallPhase === "prep") {
-      this.wallScale = 0.38;
-      this.wallAlpha = 1.0;
+    // Step 1: Horizon Spawn (0.55s) — Wall rises smoothly in the far distance (z: 6.2 -> 5.0, scale: 0.16 -> 0.20)
+    if (this.wallPhase === "spawn") {
+      this.wallSpawnElapsed += dt;
+      const p = Math.max(0, Math.min(1, this.wallSpawnElapsed / this.wallSpawnDuration));
+      this.wallZ = 6.2 - 1.2 * p;
+      this.wallScale = 1.0 / this.wallZ;
+      this.wallAlpha = 0.78 * p;
       this.wallBounceOffset = 0;
 
       const ev = this.evaluateCurrentWall(cur, players);
@@ -2309,9 +2314,32 @@ export class MiniGameEngine {
       this.wallFitP2 = ev.p2;
       this.wallFitRatio = ev.ratio;
 
-      this.wallPrepTimer = Math.max(0, this.wallPrepTimer - dt);
-      const secCeil = Math.ceil(this.wallPrepTimer);
-      if (secCeil > 0 && secCeil < this.wallLastTickSec) {
+      if (p >= 1.0) {
+        this.wallPhase = "approach";
+        this.wallPrepTimer = this.wallPrepDuration;
+        this.wallLastTickSec = 6;
+      }
+      return;
+    }
+
+    // Step 2: 5-Second Continuous 3D Perspective Approach (z: 5.0 -> 2.0, scale: 0.20 -> 0.50)
+    if (this.wallPhase === "approach") {
+      // The co-op finale needs both kids: hold the wall until two bodies are in frame.
+      this.wallWaitingForBoth = cur.wallType === "coop" && (players || []).length < 2;
+      if (!this.wallWaitingForBoth) this.wallPrepTimer = Math.max(0, this.wallPrepTimer - dt);
+      const p = Math.max(0, Math.min(1, 1.0 - this.wallPrepTimer / this.wallPrepDuration));
+      this.wallZ = 5.0 - 3.0 * p;
+      this.wallScale = 1.0 / this.wallZ; // 0.20 -> 0.50
+      this.wallAlpha = 0.78 + 0.18 * p;  // 0.78 -> 0.96
+      this.wallBounceOffset = 0;
+
+      const ev = this.evaluateCurrentWall(cur, players);
+      this.wallFitP1 = ev.p1;
+      this.wallFitP2 = ev.p2;
+      this.wallFitRatio = ev.ratio;
+
+      const secCeil = Math.max(1, Math.min(5, Math.ceil((this.wallPrepTimer / this.wallPrepDuration) * 5.0)));
+      if (secCeil < this.wallLastTickSec) {
         this.wallLastTickSec = secCeil;
         this.sound.playWallTick(secCeil);
       }
@@ -2321,18 +2349,19 @@ export class MiniGameEngine {
         this.wallRushElapsed = 0;
         this.wallGraceP1 = this.wallFitP1 ? 0.35 : 0;
         this.wallGraceP2 = this.wallFitP2 ? 0.35 : 0;
-        this.wallBannerMsg = "💨 벽 출발!!";
+        this.wallBannerMsg = "벽 도착!!";
         this.sound.playWallRush();
       }
       return;
     }
 
-    // Step 2: 1.4s Wall Rush along perspective floor rails: s(t) = 0.38 + 0.82 * t^2.0
+    // Step 3: Final Accelerated 3D Rush (1.2s, z: 2.0 -> 0.9434, scale: 0.50 -> 1.06 full-viewport impact!)
     if (this.wallPhase === "rush") {
       this.wallRushElapsed += dt;
       const tNorm = Math.max(0, Math.min(1, this.wallRushElapsed / this.wallRushDuration));
-      this.wallScale = 0.38 + 0.82 * (tNorm * tNorm);
-      this.wallAlpha = 1.0;
+      this.wallZ = 2.0 - (2.0 - 1.0 / 1.06) * tNorm;
+      this.wallScale = 1.0 / this.wallZ; // 0.50 -> 1.06
+      this.wallAlpha = 0.96 + 0.04 * tNorm;
 
       const ev = this.evaluateCurrentWall(cur, players);
       this.wallFitP1 = ev.p1;
@@ -2352,7 +2381,7 @@ export class MiniGameEngine {
       return;
     }
 
-    // Step 3: Result animation (PASS zoom-past 1.0 -> 2.5 fade OR BOUNCE comical rubber spring-back)
+    // Step 4: Result animation (PASS zoom-past 1.06 -> 2.45 fade OR BOUNCE comical rubber spring-back)
     if (this.wallPhase === "result") {
       this.wallResultTimer += dt;
       const p = Math.min(1, this.wallResultTimer / this.wallResultDuration);
@@ -2360,13 +2389,13 @@ export class MiniGameEngine {
       if (this.wallOutcome === "pass" || this.wallOutcome === "half_pass") {
         // Wall zooms cleanly past all 4 screen edges from center and fades out!
         const z = Math.min(1, this.wallResultTimer / 0.85);
-        this.wallScale = 1.20 + 1.45 * (z * z);
+        this.wallScale = 1.06 + 1.39 * (z * z);
         this.wallAlpha = Math.max(0, 1.0 - z * 1.15);
       } else {
-        // Comical rubber bounce-back with damped wobble (clamped >= 0.48 so scale never collapses)
+        // Comical rubber bounce-back with damped wobble
         const decay = Math.exp(-3.2 * p);
         const osc = Math.cos(p * Math.PI * 3.5);
-        this.wallScale = Math.max(0.48, 0.72 + 0.44 * decay * osc);
+        this.wallScale = Math.max(0.50, 0.68 + 0.38 * decay * osc);
         this.wallBounceOffset = Math.sin(p * Math.PI * 5) * 18 * decay;
         this.wallAlpha = p > 0.78 ? Math.max(0, 1 - (p - 0.78) / 0.22) : 1.0;
       }
@@ -2489,14 +2518,16 @@ export class MiniGameEngine {
     }
 
     const next = this.wallDeck[this.wallIndex];
-    this.wallPhase = "prep";
+    this.wallPhase = "spawn";
+    this.wallSpawnElapsed = 0;
     this.wallPrepTimer = this.wallPrepDuration;
-    this.wallLastTickSec = Math.ceil(this.wallPrepDuration);
+    this.wallLastTickSec = 6;
     this.wallRushElapsed = 0;
     this.wallResultTimer = 0;
     this.wallOutcome = null;
-    this.wallScale = 0.38;
-    this.wallAlpha = 1.0;
+    this.wallZ = 6.2;
+    this.wallScale = 1.0 / 6.2;
+    this.wallAlpha = 0.0;
     this.wallBounceOffset = 0;
     this.wallFitP1 = false;
     this.wallFitP2 = false;

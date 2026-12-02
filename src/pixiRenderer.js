@@ -2051,8 +2051,8 @@ export class PixiGameRenderer {
     const isDual = cur.wallType === "dual";
     const isCoop = cur.wallType === "coop";
     const isRelay = cur.wallType === "relay";
-    const phase = state.wallPhase || "prep";
-    const wScale = state.wallScale || 0.38;
+    const phase = state.wallPhase || "approach";
+    const wScale = state.wallScale || 0.20;
     const wAlpha = state.wallAlpha !== undefined ? state.wallAlpha : 1.0;
     const bounceX = state.wallBounceOffset || 0;
     const fitP1 = Boolean(state.wallFitP1);
@@ -2073,11 +2073,11 @@ export class PixiGameRenderer {
     // 0) Live organic player silhouette on skeletonGfx (visible cleanly through the open-bottom cutout!)
     this.drawLiveSkeleton(players, w, h, anyFit, renderDt, false, Boolean(cur.isFever || combo >= 3), t);
 
-    // 1) Center-Anchored Full-Viewport Perspective Geometry!
-    // Wall starts centered slightly below top HUD (y = 0.55H, scale = 0.44x full-cover),
-    // rushes smoothly toward EXACT screen center (0.50W, 0.50H) filling 100%+ of the viewport at impact!
-    const rushNorm = Math.max(0, Math.min(1.0, (wScale - 0.38) / 0.82));
-    const passMult = wScale > 1.20 ? (wScale / 1.20) : 1.0;
+    // 1) True 3D Continuous Perspective Geometry: s(z) = 1 / z
+    // Wall spawns small at the far horizon (scale 0.16->0.20, y = 0.36H), approaches continuously
+    // during 5s countdown (0.20->0.50), then rushes to fill 106% full-viewport centered at (0.50W, 0.50H)!
+    const activeFactor = Math.max(0.14, wScale);
+    const depthNorm = Math.max(0, Math.min(1.0, (activeFactor - 0.20) / (1.06 - 0.20)));
 
     // 3) Pre-Bake 3D Puffy Open-Bottom Foam Wall Texture (cached once per wave+fit -> 60fps 1 draw call!)
     let bakedEntry = null;
@@ -2101,23 +2101,23 @@ export class PixiGameRenderer {
 
     const rectW = bakedEntry?.wallRect?.w || (isDual ? 1228 : 908);
     const rectH = bakedEntry?.wallRect?.h || (isDual ? 488 : 528);
-    // Uniform aspect-preserving cover scale so at impact (rushNorm = 1.0) the wall fills 100% of W & H without stretching!
-    const coverScale = Math.max((w * 1.06) / Math.max(1, rectW), (h * 1.06) / Math.max(1, rectH));
-    const startFactor = isDual ? 0.48 : 0.44;
-    const activeFactor = (startFactor + (1.0 - startFactor) * rushNorm) * passMult;
+    // Uniform aspect-preserving 100% cover baseline so at impact (activeFactor = 1.06) wall fills 106% of W & H!
+    const coverScale = Math.max(w / Math.max(1, rectW), h / Math.max(1, rectH));
     const renderScale = coverScale * activeFactor;
     const wallW = rectW * renderScale;
     const wallH = rectH * renderScale;
     const wallCenterX = w * 0.5 + bounceX;
-    const prepCenterY = isCompact ? h * 0.56 : h * 0.55;
-    const wallCenterY = prepCenterY + (h * 0.50 - prepCenterY) * rushNorm;
+    const horizonY = isCompact ? h * 0.37 : h * 0.36;
+    const spawnLift = phase === "spawn" ? (0.20 - activeFactor) * h * 0.45 : 0;
+    const wallCenterY = horizonY - spawnLift + (h * 0.50 - horizonY) * depthNorm;
     const wallLeft = wallCenterX - wallW * 0.5;
     const wallTop = wallCenterY - wallH * 0.5;
     const wallBottom = wallCenterY + wallH * 0.5;
     const visualScale = activeFactor;
 
-    // 2) 3D Perspective Glowing Studio Runway along the bottom floor!
-    const runwayTopY = Math.min(isCompact ? h * 0.78 : h * 0.75, wallBottom);
+    // 2) 3D Perspective Glowing Studio Runway anchored to the distant horizon!
+    const horizonWallBottom = horizonY + rectH * coverScale * 0.20 * 0.5;
+    const runwayTopY = Math.min(isCompact ? h * 0.54 : h * 0.50, horizonWallBottom);
     if (isDual) {
       // 2P Dual Mode: Left Mint P1 lane + Right Coral P2 lane (Mockup 3!)
       const lanes = [
@@ -2142,8 +2142,8 @@ export class PixiGameRenderer {
           .stroke({ color: ln.col, width: isCompact ? 10 : 16, alpha: 0.34, cap: "round" });
       });
     } else {
-      // 1P / Relay / Co-op: Center Glowing Pastel Studio Runway + Chevrons (Mockup 1 & 2!)
-      const topHalf = wallW * 0.44;
+      // 1P / Relay / Co-op: Center Glowing Pastel Studio Runway anchored to distant horizon!
+      const topHalf = rectW * coverScale * 0.20 * 0.50;
       const botHalf = Math.min(w * 0.42, w * 0.34);
       const railCol = anyFit ? 0x22ff88 : phase === "rush" ? 0xfde047 : 0x7dd3fc;
       this.splatGfx
@@ -2275,16 +2275,21 @@ export class PixiGameRenderer {
       p2Tx.scale.set(isCompact ? 0.46 : 0.60);
     }
 
-    if (phase === "prep") {
-      // STEP 1: Top-Center Glossy Sky-Blue / Rainbow Banner + Wave Pill + Huge Golden Countdown Circle!
-      const secLeft = Math.max(1, Math.ceil(state.wallPrepTimer || 5));
-      const bannerTxt = isDual
-        ? `2인 동시 벽! ${secLeft}초 뒤 출발!`
+    if (phase === "spawn" || phase === "approach") {
+      // STEP 1 & 2: Top-Center Glossy Sky-Blue / Rainbow Banner + Wave Pill + Huge Golden Countdown Circle!
+      // The 5→1 count spans wallPrepDuration (4.0–5.8s by speed), so it is a beat count, not seconds.
+      const prepDur = state.wallPrepDuration || 4.8;
+      const countPos = ((state.wallPrepTimer || 0) / prepDur) * 5.0;
+      const secLeft = Math.max(1, Math.min(5, Math.ceil(countPos)));
+      const bannerTxt = state.wallWaitingForBoth
+        ? "둘 다 화면에 들어와요!"
+        : isDual
+        ? "2인 동시 벽! 같이 포즈!"
         : isCoop
-        ? `🌈 합체 아치 벽! ${secLeft}초 뒤 출발!`
+        ? "합체 아치 벽! 둘이 함께!"
         : isRelay
-        ? `${cur.relayPlayer === 0 ? "모모(P1)" : "포포(P2)"} 차례! ${secLeft}초 뒤 출발!`
-        : `⏱️ 포즈를 잡아요! ${secLeft}초 뒤 벽 출발!`;
+        ? `${cur.relayPlayer === 0 ? "모모(P1)" : "포포(P2)"} 차례!`
+        : "포즈를 잡아요! 벽이 와요!";
 
       const pillH = isCompact ? 36 : 50;
       const pillW = Math.min(isCompact ? 420 : 580, w - (isCompact ? 240 : 320));
@@ -2317,37 +2322,39 @@ export class PixiGameRenderer {
       banTx.alpha = 1;
       banTx.scale.set(Math.min(isCompact ? 0.48 : 0.68, (pillW - wPillW - 28) / Math.max(200, bannerTxt.length * 22)));
 
-      // Huge Glossy Golden Jua Countdown Circle ("5".."1") right below banner (Mockup 1!)
-      const cdR = isCompact ? 26 : 44;
-      const cdX = w * 0.5;
-      const cdY = pillY + pillH + cdR + (isCompact ? 8 : 14);
-      const frac = (state.wallPrepTimer || 0) % 1;
+      // Golden countdown medallion at the banner's left end: below the banner it covered the wall top
+      // (and raised-arm cutouts) late in the approach. Hidden during spawn so "5" isn't shown twice as long.
+      const cdR = isCompact ? 22 : 35;
+      const cdX = pillX - cdR - (isCompact ? 6 : 10);
+      const cdY = pillY + pillH * 0.5;
+      const frac = countPos % 1;
       const popScale = 1.0 + 0.14 * Math.pow(Math.max(0, frac - 0.72) / 0.28, 2);
       const cdCol = secLeft <= 2 ? 0xff9f1c : 0xffc82c;
+      if (phase === "approach" && !state.wallWaitingForBoth) {
+        this.fxGfx.circle(cdX, cdY, cdR * 1.28 * popScale).fill({ color: 0xffd43b, alpha: 0.34 });
+        this.uiGfx.circle(cdX, cdY + 4, cdR * popScale).fill({ color: 0x92400e, alpha: 0.32 });
+        this.uiGfx
+          .circle(cdX, cdY, cdR * popScale)
+          .fill({ color: cdCol, alpha: 1 })
+          .stroke({ color: 0xf59e0b, width: isCompact ? 4 : 6 });
+        this.uiGfx
+          .circle(cdX, cdY, (cdR - 5) * popScale)
+          .stroke({ color: 0xfff3a1, width: isCompact ? 2 : 3, alpha: 0.85 });
 
-      this.fxGfx.circle(cdX, cdY, cdR * 1.28 * popScale).fill({ color: 0xffd43b, alpha: 0.34 });
-      this.uiGfx.circle(cdX, cdY + 4, cdR * popScale).fill({ color: 0x92400e, alpha: 0.32 });
-      this.uiGfx
-        .circle(cdX, cdY, cdR * popScale)
-        .fill({ color: cdCol, alpha: 1 })
-        .stroke({ color: 0xf59e0b, width: isCompact ? 4 : 6 });
-      this.uiGfx
-        .circle(cdX, cdY, (cdR - 5) * popScale)
-        .stroke({ color: 0xfff3a1, width: isCompact ? 2 : 3, alpha: 0.85 });
+        const cdTx = this.getText("wall_cd_num", String(secLeft), "#78350f");
+        activeTexts.add("wall_cd_num");
+        cdTx.text = String(secLeft);
+        cdTx.x = cdX;
+        cdTx.y = cdY + 1;
+        cdTx.alpha = 1;
+        cdTx.scale.set((isCompact ? 0.8 : 1.2) * popScale);
+      }
 
-      const cdTx = this.getText("wall_cd_num", String(secLeft), "#78350f");
-      activeTexts.add("wall_cd_num");
-      cdTx.text = String(secLeft);
-      cdTx.x = cdX;
-      cdTx.y = cdY + 1;
-      cdTx.alpha = 1;
-      cdTx.scale.set((isCompact ? 0.95 : 1.52) * popScale);
-
-      // Early FIT! Neon-Mint Celebration Pill right below countdown circle!
+      // Early FIT! Neon-Mint Celebration Pill right below the banner
       if (anyFit) {
         const fitW = isCompact ? 196 : 268;
         const fitH = isCompact ? 28 : 36;
-        const fitY = cdY + cdR + (isCompact ? 8 : 12);
+        const fitY = pillY + pillH + (isCompact ? 6 : 10);
         drawGlossyPill(w * 0.5 - fitW * 0.5, fitY, fitW, fitH, 0x22c55e, 0xdcfce7, 2.8);
         const fitTx = this.getText("wall_fit_pill", "✨ 딱 맞았어! 그대로 버텨!", "#14532d");
         activeTexts.add("wall_fit_pill");

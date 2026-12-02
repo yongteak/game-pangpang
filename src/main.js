@@ -1535,7 +1535,7 @@ class PangPangApp {
   }
 
   /** QA helper (window.__pangpang.debugWallState) for deterministic visual inspection of Wall Smash states */
-  debugWallState({ players = 1, phase = "prep", waveIndex = 0, prepTimer = 5, rushProgress = 0.72, fit = false, outcome = "pass", combo = 0, score = 40 } = {}) {
+  debugWallState({ players = 1, phase = "approach", waveIndex = 0, prepTimer = 4.2, rushProgress = 0.72, fit = false, outcome = "pass", combo = 0, score = 40 } = {}) {
     this.settings.players = players;
     this.settings.devMode = true;
     this.selectedGame = "wall";
@@ -1547,15 +1547,18 @@ class PangPangApp {
     this.engine.wallPhase = phase;
     this.engine.wallPrepTimer = prepTimer;
     this.engine.wallRushElapsed = rushProgress * this.engine.wallRushDuration;
+    const appP = Math.max(0, Math.min(1, 1 - prepTimer / this.engine.wallPrepDuration));
     this.engine.wallScale =
-      phase === "prep"
-        ? 0.38
+      phase === "spawn"
+        ? 0.18
+        : phase === "approach"
+        ? 1.0 / (5.0 - 3.0 * appP)
         : phase === "rush"
-        ? 0.38 + 0.82 * rushProgress * rushProgress
+        ? 1.0 / (2.0 - (2.0 - 1.0 / 1.06) * rushProgress)
         : outcome === "bounce"
-        ? 0.76
-        : 1.05;
-    this.engine.wallAlpha = 1.0;
+        ? 0.68
+        : 1.45;
+    this.engine.wallAlpha = phase === "spawn" ? 0.65 : phase === "approach" ? 0.78 + 0.18 * appP : 1.0;
     this.engine.wallFitP1 = Boolean(fit);
     this.engine.wallFitP2 = Boolean(fit);
     this.engine.wallFitRatio = fit ? 1.0 : 0.45;

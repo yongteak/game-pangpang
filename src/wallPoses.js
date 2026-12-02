@@ -1007,10 +1007,10 @@ export function evaluateWallPose(player, pose) {
       ok = rUp && lH.y > shY;
       break;
     case "lean_l":
-      ok = signedLean < -0.14 || m.torsoLean > 0.16;
+      ok = signedLean < -0.14 || (m.signedTorsoLean ?? 0) < -0.16;
       break;
     case "lean_r":
-      ok = signedLean > 0.14 || m.torsoLean > 0.16;
+      ok = signedLean > 0.14 || (m.signedTorsoLean ?? 0) > 0.16;
       break;
     case "starfish":
     case "wide_up":
@@ -1064,13 +1064,7 @@ export function evaluateWallPose(player, pose) {
  * 2P Giant Co-op Arch Wall evaluator (Finale Wave 8).
  */
 export function evaluateWallCoop(players, pose) {
-  if (!players || players.length < 2) {
-    // Graceful 1-person fallback if second player stepped out
-    const p0 = players?.[0];
-    if (!p0) return { matched: false, score: 0 };
-    const up = p0.handsUp || p0.leftHand.y < (p0.head?.y ?? 0.4) + 0.12;
-    return { matched: up, score: up ? 1 : 0.3 };
-  }
+  if (!players || players.length < 2) return { matched: false, score: 0 };
   const sorted = players.slice().sort((a, b) => (a.centerX ?? 0.5) - (b.centerX ?? 0.5));
   const p1 = sorted[0];
   const p2 = sorted[1];
