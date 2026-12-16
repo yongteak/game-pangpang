@@ -1436,11 +1436,11 @@ export class PixiGameRenderer {
       // 0) Calm organic Nintendo body silhouette (alpha 0.28 -> 0.56)
       this.drawLiveSkeleton(players, w, h, Boolean(state.jungleActiveDetected), renderDt, true);
 
-      // 1) Top 5-Checkpoint Jungle Progress Track lifted cleanly into freed upper space!
-      const trackW = Math.min(540, w * 0.54);
+      // 1) 진행 막대와 남은 시간은 일시정지 버튼과 점수판 사이 맨 윗줄에 둡니다.
+      const trackW = Math.min(540, w - 400);
       const trackH = 18;
       const trackX = w * 0.5 - trackW * 0.5;
-      const trackY = 64;
+      const trackY = 34;
 
       this.uiGfx
         .roundRect(trackX - 8, trackY - 8, trackW + 16, trackH + 16, 17)
@@ -1483,7 +1483,7 @@ export class PixiGameRenderer {
       }
 
       // Countdown pill beside track with readable dark backing
-      const timerX = trackX + trackW + 64;
+      const timerX = trackX - 64;
       const timerY = trackY + 9;
       this.uiGfx
         .roundRect(timerX - 46, timerY - 17, 92, 34, 17)
@@ -1599,7 +1599,7 @@ export class PixiGameRenderer {
       );
       this.drawPostureBadge(
         "jungle_squat",
-        Math.max(196, w * 0.08 + bR * 2.55),
+        Math.max(222, w * 0.08 + bR * 3.3),
         bY,
         bR,
         "squat",

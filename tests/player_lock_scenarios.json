@@ -1,0 +1,87 @@
+[
+  { "name": "1인: 한 프레임 놓쳐도 뒤의 어른에게 넘어가지 않는다", "players": 1, "steps": [
+    { "phase": "ready", "sec": 1, "people": [{ "who": "child", "x": 0.5, "up": true }], "expect": ["child"] },
+    { "phase": "play", "sec": 0.5, "people": [{ "who": "child", "x": 0.5 }, { "who": "adult", "x": 0.66, "y": 0.4, "size": 0.26, "up": true }], "expect": ["child"] },
+    { "phase": "play", "sec": 0.034, "people": [{ "who": "adult", "x": 0.66, "y": 0.4, "size": 0.26, "up": true }], "expect": [null] },
+    { "phase": "play", "sec": 0.2, "people": [{ "who": "child", "x": 0.5 }, { "who": "adult", "x": 0.66, "y": 0.4, "size": 0.26, "up": true }], "expect": ["child"] }
+  ]},
+  { "name": "1인: 게임 중에는 아이가 사라져도 손 든 어른이 차지하지 못한다", "players": 1, "steps": [
+    { "phase": "ready", "sec": 1, "people": [{ "who": "child", "x": 0.5, "up": true }], "expect": ["child"] },
+    { "phase": "play", "sec": 1, "people": [{ "who": "child", "x": 0.5 }, { "who": "adult", "x": 0.62, "y": 0.4, "up": true }], "expect": ["child"] },
+    { "phase": "play", "sec": 3, "people": [{ "who": "adult", "x": 0.62, "y": 0.4, "up": true }], "expect": [null], "present": false }
+  ]},
+  { "name": "1인: 같은 자리로 돌아오면 만세 없이 이어간다", "players": 1, "steps": [
+    { "phase": "ready", "sec": 1, "people": [{ "who": "child", "x": 0.5, "up": true }], "expect": ["child"] },
+    { "phase": "play", "sec": 0.6, "people": [{ "who": "child", "x": 0.5, "toX": 0.9 }], "expect": ["child"] },
+    { "phase": "play", "sec": 1.5, "people": [], "expect": [null], "present": false },
+    { "phase": "pause", "sec": 1, "people": [], "expect": [null], "present": false },
+    { "phase": "pause", "sec": 0.3, "people": [{ "who": "child", "x": 0.88 }], "expect": ["child"], "present": true }
+  ]},
+  { "name": "1인: 일시정지 중 새 사람은 만세해야 이어받는다", "players": 1, "steps": [
+    { "phase": "ready", "sec": 1, "people": [{ "who": "child", "x": 0.75, "up": true }], "expect": ["child"] },
+    { "phase": "play", "sec": 1.5, "people": [], "expect": [null] },
+    { "phase": "pause", "sec": 1, "people": [{ "who": "sister", "x": 0.3 }], "expect": [null] },
+    { "phase": "pause", "sec": 0.8, "people": [{ "who": "sister", "x": 0.3, "up": true }], "expect": ["sister"] }
+  ]},
+  { "name": "1인: 아이가 보이면 일시정지 중 어른이 손을 들어도 바뀌지 않는다", "players": 1, "steps": [
+    { "phase": "ready", "sec": 1, "people": [{ "who": "child", "x": 0.5, "up": true }], "expect": ["child"] },
+    { "phase": "pause", "sec": 2, "people": [{ "who": "child", "x": 0.5 }, { "who": "adult", "x": 0.7, "y": 0.4, "up": true }], "expect": ["child"] }
+  ]},
+  { "name": "1인: 앞에 선 아이와 몸이 겹친 어른이 있어도 유지한다", "players": 1, "steps": [
+    { "phase": "ready", "sec": 1, "people": [{ "who": "child", "x": 0.5, "up": true }], "expect": ["child"] },
+    { "phase": "play", "sec": 0.5, "people": [{ "who": "child", "x": 0.5 }, { "who": "adult", "x": 0.57, "y": 0.35, "size": 0.3, "overlapped": true }], "expect": ["child"] },
+    { "phase": "play", "sec": 0.1, "people": [{ "who": "adult", "x": 0.57, "y": 0.35, "size": 0.3 }], "expect": [null] },
+    { "phase": "play", "sec": 0.1, "people": [{ "who": "child", "x": 0.5 }], "expect": ["child"] }
+  ]},
+  { "name": "1인: 준비 화면에서 만세한 아이가 가만히 있는 어른보다 우선한다", "players": 1, "steps": [
+    { "phase": "ready", "sec": 1, "people": [{ "who": "adult", "x": 0.6, "y": 0.4, "size": 0.35 }], "expect": ["adult"] },
+    { "phase": "ready", "sec": 0.9, "people": [{ "who": "adult", "x": 0.6, "y": 0.4, "size": 0.35 }, { "who": "child", "x": 0.4, "up": true }], "expect": ["child"] }
+  ]},
+  { "name": "1인: 빠르게 좌우로 움직여도 유지한다", "players": 1, "steps": [
+    { "phase": "ready", "sec": 1, "people": [{ "who": "child", "x": 0.5, "up": true }], "expect": ["child"] },
+    { "phase": "play", "sec": 0.4, "people": [{ "who": "child", "x": 0.5, "toX": 0.15 }, { "who": "adult", "x": 0.75, "y": 0.4 }], "expect": ["child"] },
+    { "phase": "play", "sec": 0.8, "people": [{ "who": "child", "x": 0.15, "toX": 0.85 }, { "who": "adult", "x": 0.75, "y": 0.3 }], "expect": ["child"] }
+  ]},
+  { "name": "2인: 서로 자리를 바꿔도 1P와 2P가 유지된다", "players": 2, "steps": [
+    { "phase": "ready", "sec": 1, "people": [{ "who": "A", "x": 0.3, "up": true }, { "who": "B", "x": 0.7, "up": true }], "expect": ["A", "B"] },
+    { "phase": "play", "sec": 1.2, "people": [{ "who": "A", "x": 0.3, "toX": 0.7 }, { "who": "B", "x": 0.7, "toX": 0.3, "y": 0.5 }], "expect": ["A", "B"] }
+  ]},
+  { "name": "2인: 한 아이를 놓쳤을 때 왼쪽 어른이 끼어들지 못한다", "players": 2, "steps": [
+    { "phase": "ready", "sec": 1, "people": [{ "who": "A", "x": 0.3, "up": true }, { "who": "B", "x": 0.7, "up": true }], "expect": ["A", "B"] },
+    { "phase": "play", "sec": 0.5, "people": [{ "who": "A", "x": 0.3 }, { "who": "adult", "x": 0.1, "y": 0.4, "up": true }], "expect": ["A", null], "present": false },
+    { "phase": "play", "sec": 0.3, "people": [{ "who": "A", "x": 0.3 }, { "who": "B", "x": 0.7 }, { "who": "adult", "x": 0.1, "y": 0.4 }], "expect": ["A", "B"], "present": true }
+  ]},
+  { "name": "2인: 바로 시작 뒤 빈 자리는 만세로 참여한다", "players": 2, "steps": [
+    { "phase": "ready", "sec": 0.5, "people": [{ "who": "A", "x": 0.3 }], "expect": ["A", null] },
+    { "phase": "play", "sec": 1, "people": [{ "who": "A", "x": 0.3 }, { "who": "B", "x": 0.7 }], "expect": ["A", null], "present": true },
+    { "phase": "play", "sec": 0.8, "people": [{ "who": "A", "x": 0.3 }, { "who": "B", "x": 0.7, "up": true }], "expect": ["A", "B"] }
+  ]},
+  { "name": "2인: 이어하기를 누르면 떠난 아이의 자리만 비운다", "players": 2, "steps": [
+    { "phase": "ready", "sec": 1, "people": [{ "who": "A", "x": 0.3, "up": true }, { "who": "B", "x": 0.7, "up": true }], "expect": ["A", "B"] },
+    { "phase": "pause", "sec": 2, "people": [{ "who": "A", "x": 0.3 }], "expect": ["A", null], "present": false },
+    { "phase": "play", "sec": 0.5, "releaseGone": true, "people": [{ "who": "A", "x": 0.3 }], "expect": ["A", null], "present": true }
+  ]},
+  { "name": "2인: 떠난 아이의 자리를 남은 아이의 겹친 골격이 차지하지 못한다", "players": 2, "steps": [
+    { "phase": "ready", "sec": 1, "people": [{ "who": "A", "x": 0.45, "up": true }, { "who": "B", "x": 0.6, "up": true }], "expect": ["A", "B"] },
+    { "phase": "play", "sec": 1, "people": [{ "who": "A", "x": 0.45 }], "expect": ["A", null] },
+    { "phase": "play", "sec": 0.5, "people": [{ "who": "A", "x": 0.45 }, { "who": "ghost", "x": 0.53, "overlapped": true }], "expect": ["A", null] }
+  ]},
+  { "name": "1인: 일시정지 전부터 손을 들고 있던 어른은 이어받지 못한다", "players": 1, "steps": [
+    { "phase": "ready", "sec": 1, "people": [{ "who": "child", "x": 0.5, "up": true }], "expect": ["child"] },
+    { "phase": "play", "sec": 2, "people": [{ "who": "adult", "x": 0.72, "y": 0.36, "size": 0.3, "up": true }], "expect": [null] },
+    { "phase": "pause", "sec": 2, "people": [{ "who": "adult", "x": 0.72, "y": 0.36, "size": 0.3, "up": true }], "expect": [null] },
+    { "phase": "pause", "sec": 0.3, "people": [{ "who": "adult", "x": 0.72, "y": 0.36, "size": 0.3, "up": true }, { "who": "child", "x": 0.5 }], "expect": ["child"] }
+  ]},
+  { "name": "2인: 자리를 바꾼 뒤 한 명이 나가도 새 아이가 빈 쪽에서 참여한다", "players": 2, "steps": [
+    { "phase": "ready", "sec": 1, "people": [{ "who": "A", "x": 0.3, "up": true }, { "who": "B", "x": 0.7, "up": true }], "expect": ["A", "B"] },
+    { "phase": "play", "sec": 1.2, "people": [{ "who": "A", "x": 0.3, "toX": 0.7 }, { "who": "B", "x": 0.7, "toX": 0.3, "y": 0.5 }], "expect": ["A", "B"] },
+    { "phase": "pause", "sec": 1, "people": [{ "who": "A", "x": 0.7 }], "expect": ["A", null] },
+    { "phase": "play", "sec": 0.5, "releaseGone": true, "people": [{ "who": "A", "x": 0.7 }, { "who": "C", "x": 0.3 }], "expect": ["A", null] },
+    { "phase": "play", "sec": 0.8, "people": [{ "who": "A", "x": 0.7 }, { "who": "C", "x": 0.3, "up": true }], "expect": ["A", "C"] }
+  ]},
+  { "name": "메뉴: 손을 든 사람이 조작하고 내리면 다음 사람에게 넘어간다", "players": 1, "steps": [
+    { "phase": "menu", "sec": 1, "people": [{ "who": "A", "x": 0.3, "up": true }, { "who": "B", "x": 0.7 }], "expect": ["A"] },
+    { "phase": "menu", "sec": 1, "people": [{ "who": "A", "x": 0.3, "up": true }, { "who": "B", "x": 0.7, "up": true }], "expect": ["A"] },
+    { "phase": "menu", "sec": 1, "people": [{ "who": "A", "x": 0.3 }, { "who": "B", "x": 0.7, "up": true }], "expect": ["B"] }
+  ]}
+]

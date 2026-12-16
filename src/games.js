@@ -23,6 +23,7 @@ const HITBOX_MULT = {
 };
 
 // 공리 1: 속도 기반 베기 임계치 (px/s)
+const JUNGLE_HUD_BOTTOM_PX = 68;
 const SLASH_MIN_VEL = {
   slow: 200,
   normal: 280,
@@ -345,7 +346,7 @@ export class MiniGameEngine {
       this.jungleBaselineHeadY = [0.42, 0.42];
       this.jungleRunTick = 0;
       this.hooks.onProgress(0, 5);
-      this.hooks.onCallout("🌴 달려라 정글 모험! 제자리 달리기 시작!!", 2800);
+      this.hooks.onCallout("🌴 제자리 달리기!", 2800);
       this.sound.startBgm("adventure", 1.0);
     } else if (gameId === "mole") {
       this.moleDuration = 60.0;
@@ -1732,26 +1733,29 @@ export class MiniGameEngine {
     if (phase === "run") {
       this.junglePhaseTimer = 5.4;
       this.jungleVineY = -0.28;
-      this.hooks.onCallout("🏃 제자리 달리기! 무릎을 번갈아 톡톡!!", 2200);
+      this.hooks.onCallout("🏃 제자리 달리기!", 2200);
     } else if (phase === "squat") {
       this.junglePhaseTimer = 6.2;
       this.jungleVineY = -0.18;
       this.sound.playWindWhoosh();
-      this.hooks.onCallout("🌿 숙여요! 웅크리기(스쿼트)로 덩굴 통과!!", 2600);
+      this.hooks.onCallout("🌿 몸을 웅크려요!", 2600);
     } else if (phase === "jump") {
       this.junglePhaseTimer = 6.4;
       this.jungleVineY = -0.28;
       const xs = [0.22, 0.40, 0.60, 0.78];
+      // 별이 흔들려도 맨 윗줄(점수, 진행 막대, 남은 시간) 아래에 있도록 시작 높이를 내립니다.
+      const r = 0.068;
+      const topY = Math.max(0.20, (JUNGLE_HUD_BOTTOM_PX + Math.min(w, h) * r) / h + 0.025);
       this.jungleStars = xs.map((nx, i) => ({
         uid: this.uidSeq++,
         x: nx,
-        y: i % 2 === 0 ? 0.20 : 0.26,
-        baseY: i % 2 === 0 ? 0.20 : 0.26,
-        r: 0.068,
+        y: topY + (i % 2) * 0.06,
+        baseY: topY + (i % 2) * 0.06,
+        r,
         collected: false,
         seed: i * 1.4,
       }));
-      this.hooks.onCallout("⭐ 점프 만세! 머리 위 반짝별을 터뜨려요!!", 2600);
+      this.hooks.onCallout("⭐ 점프 만세!", 2600);
     }
   }
 

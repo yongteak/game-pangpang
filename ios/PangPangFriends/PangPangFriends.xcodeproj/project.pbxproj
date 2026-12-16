@@ -29,6 +29,7 @@
 		9058DC2A5C07929A0F1D26F1 /* fruit_strawberry_right.png in Resources */ = {isa = PBXBuildFile; fileRef = E61C7AE59EA1EB38AD701C9F /* fruit_strawberry_right.png */; };
 		9EA309B6D93D75B654B38E98 /* watermelon.png in Resources */ = {isa = PBXBuildFile; fileRef = 9CB5F54AAFFD71BC438C60C1 /* watermelon.png */; };
 		A0E745D4172C4F4ED17F9136 /* watermelon_right.png in Resources */ = {isa = PBXBuildFile; fileRef = A50E8A0C3D286E42B776A79D /* watermelon_right.png */; };
+		D93F5A1C7E284B06A5C7E812 /* PlayerLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4A1D70E52B94F6A8E3071B5 /* PlayerLock.swift */; };
 		A6437B2DDAC6617E07B38DBD /* SoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081EF0BA219429A127CF070B /* SoundEngine.swift */; };
 		A68F05BC90A940C4D543BBEF /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 690D250E81574CFAF1AB6642 /* ContentView.swift */; };
 		AB043F5C1A724A6162D740C1 /* fruit_banana.png in Resources */ = {isa = PBXBuildFile; fileRef = 23F1FAD4A5EC9EFA962E00D9 /* fruit_banana.png */; };
@@ -167,6 +168,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		C4A1D70E52B94F6A8E3071B5 /* PlayerLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerLock.swift; sourceTree = "<group>"; };
 		081EF0BA219429A127CF070B /* SoundEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundEngine.swift; sourceTree = "<group>"; };
 		0CE0B716AEAF3742BD6BBC1D /* card_freeze.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = card_freeze.jpg; sourceTree = "<group>"; };
 		0E5BAC0C4C2289D5D067D86B /* fruit_strawberry.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = fruit_strawberry.png; sourceTree = "<group>"; };
@@ -358,6 +360,7 @@
 				5B121CC5FD1EC7F6CC963654 /* HomeAndSelectViews.swift */,
 				5A8FAA153CE450624D4F2048 /* Models.swift */,
 				9456907838FF10B2FA7E22F4 /* PangPangFriendsApp.swift */,
+				C4A1D70E52B94F6A8E3071B5 /* PlayerLock.swift */,
 				081EF0BA219429A127CF070B /* SoundEngine.swift */,
 				5F0F1422559AAACBBE4524C6 /* VisionCameraManager.swift */,
 			);
@@ -747,6 +750,7 @@
 				1AF557DAFB91C7CC5B1CF55C /* HomeAndSelectViews.swift in Sources */,
 				59C920217186339A5FCB559B /* Models.swift in Sources */,
 				205FF6FD1D719FFD73FD3FFB /* PangPangFriendsApp.swift in Sources */,
+				D93F5A1C7E284B06A5C7E812 /* PlayerLock.swift in Sources */,
 				A6437B2DDAC6617E07B38DBD /* SoundEngine.swift in Sources */,
 				7EB3CDE02C29989EBC944152 /* VisionCameraManager.swift in Sources */,
 			);

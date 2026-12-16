@@ -159,7 +159,7 @@ struct ContentView: View {
                 PauseModalView(
                     playerLost: pausedForLostPlayer,
                     hoveredGlobalTarget: hoveredGlobalTarget,
-                    onResume: { resumeGame() },
+                    onResume: { resumeByHand() },
                     onQuit: { quitToSelect() }
                 )
             }
@@ -287,6 +287,11 @@ struct ContentView: View {
         showPause = false
         scene.setPausedState(false)
         SoundEngine.shared.resumeBgm()
+    }
+
+    private func resumeByHand() {
+        camera.releaseGonePlayers()
+        resumeGame()
     }
 
     private func quitToSelect() {
@@ -436,7 +441,7 @@ struct ContentView: View {
         case "ready_skip": startCountdown()
         case "clear_replay": startCountdown()
         case "clear_other", "pause_quit": quitToSelect()
-        case "pause_resume": resumeGame()
+        case "pause_resume": resumeByHand()
         default: break
         }
     }
@@ -446,6 +451,10 @@ struct ContentView: View {
         camera.onTrackingLost = {
             guard UIApplication.shared.applicationState == .active, screen == .inGame, !showPause, camera.isUsingCamera, !settings.devMode else { return }
             pauseGame(playerLost: true)
+        }
+        camera.onPartyBack = {
+            guard UIApplication.shared.applicationState == .active, screen == .inGame, showPause, pausedForLostPlayer, !showSettings else { return }
+            resumeGame()
         }
         scene.onScore = { val in
             DispatchQueue.main.async {
@@ -489,7 +498,18 @@ struct ContentView: View {
         }
     }
 
+    private var lockPhase: PlayerLock.Phase {
+        switch screen {
+        case .ready: return .ready
+        case .countdown: return .play
+        case .inGame: return showPause ? .pause : .play
+        case .clear: return .pause
+        default: return .menu
+        }
+    }
+
     private func syncCameraPublishMode() {
+        camera.setLockPhase(lockPhase)
         if showSettings || showPause {
             camera.setUIPublishMode(.cursorOnly)
         } else if screen == .inGame {
@@ -1153,7 +1173,7 @@ struct PauseModalView: View {
                         BundleImage.swiftUIImage(named: "popo_head").resizable().scaledToFit().frame(width: 54)
                     }
                 }
-                Text(playerLost ? "어디 갔지? 화면 안으로 돌아와요!" : "잠깐 쉬어가기")
+                Text(playerLost ? "어디 갔지? 가운데서 만세! 해주세요" : "잠깐 쉬어가기")
                     .font(AppFont.swiftUIFont(size: playerLost ? 24 : 28))
                     .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
                 Button(action: { SoundEngine.shared.playClick(); onResume() }) {

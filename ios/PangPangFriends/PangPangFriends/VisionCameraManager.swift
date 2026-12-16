@@ -21,6 +21,8 @@ final class VisionCameraManager: NSObject, ObservableObject {
     @Published var permissionDenied: Bool = false
     /// Main thread. Fires after ~1.5s with no tracked body (repeating while absent) or when the capture session is interrupted.
     var onTrackingLost: (() -> Void)?
+    /// Main thread. 일시정지 중 자리 주인이 모두 돌아와 1초 넘게 보이면 호출됩니다.
+    var onPartyBack: (() -> Void)?
 
     // Thread-safe high-rate snapshot for SpriteKit 60fps loop (zero SwiftUI objectWillChange overhead!)
     private let poseLock = NSLock()
@@ -28,6 +30,9 @@ final class VisionCameraManager: NSObject, ObservableObject {
     private var publishMode: UIPublishMode = .cursorOnly
     private var lastVisionTime: CFTimeInterval = 0
     private var lastPresenceTime: CFTimeInterval = 0 // visionQueue-owned
+    private var partyBackSince: CFTimeInterval? // visionQueue-owned
+    private let playerLock = PlayerLock() // visionQueue-owned
+    private var lockPhase: PlayerLock.Phase = .menu // poseLock-guarded
     private let minVisionInterval: CFTimeInterval = 0.032 // Cap Vision inference cleanly at ~30fps so GPU/Metal & touch stay silky!
 
     // Phase 4 Polaroid Snapshot: captured ONLY on the 1 single frame requested, strictly on visionQueue!
@@ -88,14 +93,42 @@ final class VisionCameraManager: NSObject, ObservableObject {
         }
     }
 
-    private func notePresence(_ count: Int, at now: CFTimeInterval) {
-        guard count == 0 else {
+    private func notePresence(phase: PlayerLock.Phase, at now: CFTimeInterval) {
+        guard playerLock.partyPresent else {
+            partyBackSince = nil
+            guard now - lastPresenceTime >= 1.5 else { return }
             lastPresenceTime = now
+            DispatchQueue.main.async { self.onTrackingLost?() }
             return
         }
-        guard now - lastPresenceTime >= 1.5 else { return }
         lastPresenceTime = now
-        DispatchQueue.main.async { self.onTrackingLost?() }
+        guard phase == .pause else {
+            partyBackSince = nil
+            return
+        }
+        guard let since = partyBackSince else {
+            partyBackSince = now
+            return
+        }
+        guard now - since >= 1.0 else { return }
+        partyBackSince = now
+        DispatchQueue.main.async { self.onPartyBack?() }
+    }
+
+    func setLockPhase(_ phase: PlayerLock.Phase) {
+        poseLock.lock()
+        lockPhase = phase
+        poseLock.unlock()
+    }
+
+    private func currentLockPhase() -> PlayerLock.Phase {
+        poseLock.lock()
+        defer { poseLock.unlock() }
+        return lockPhase
+    }
+
+    func releaseGonePlayers() {
+        visionQueue.async { [weak self] in self?.playerLock.releaseGone() }
     }
 
     func snapshotPlayers() -> [PlayerPose] {
@@ -203,6 +236,7 @@ final class VisionCameraManager: NSObject, ObservableObject {
     }
 
     private struct PlayerTrackerState {
+        let trackId: Int
         var joints: [JointKey: JointTrackerState]
         var smoothTorsoH: CGFloat = 0.28
         var lastCenterX: CGFloat = 0.5
@@ -211,7 +245,8 @@ final class VisionCameraManager: NSObject, ObservableObject {
         var lastSeenTime: CFTimeInterval = 0
         var prevMotionPos: (CGPoint, CGPoint, CGPoint)? = nil
 
-        init(initialCenterX: CGFloat = 0.5, initialTorsoH: CGFloat = 0.28) {
+        init(trackId: Int, initialCenterX: CGFloat = 0.5, initialTorsoH: CGFloat = 0.28) {
+            self.trackId = trackId
             var map: [JointKey: JointTrackerState] = [:]
             for k in JointKey.allCases {
                 map[k] = JointTrackerState(isHand: k.isHand)
@@ -277,6 +312,7 @@ final class VisionCameraManager: NSObject, ObservableObject {
         visionQueue.async { [weak self] in
             self?.visionExpectedPlayers = clamped
             self?.playerStates.removeAll()
+            self?.playerLock.reset()
         }
 
         if devMode {
@@ -720,7 +756,9 @@ extension VisionCameraManager: AVCaptureVideoDataOutputSampleBufferDelegate {
                 latestPlayersSnapshot = []
                 let mode = publishMode
                 poseLock.unlock()
-                notePresence(0, at: frameNow)
+                let phase = currentLockPhase()
+                _ = playerLock.assign([], now: frameNow, phase: phase, players: visionExpectedPlayers, aspect: 1)
+                notePresence(phase: phase, at: frameNow)
 
                 guard mode != .none else { return }
                 let nextCursor = self.computeAirCursor(from: [])
@@ -740,9 +778,12 @@ extension VisionCameraManager: AVCaptureVideoDataOutputSampleBufferDelegate {
             }
 
             let now = CACurrentMediaTime()
+            let phase = currentLockPhase()
 
             // Step 1: Extract raw detections + quality score + upper-body bbox for Pose NMS deduplication
             struct RawDetection {
+                var body: PlayerLock.Body
+                let affinity: Double
                 let sortX: CGFloat
                 let centerY: CGFloat
                 let shW: CGFloat
@@ -830,7 +871,21 @@ extension VisionCameraManager: AVCaptureVideoDataOutputSampleBufferDelegate {
                 }
 
                 let qualityScore = upperAvg + 0.22 * min(1.0, shW * 2.4)
+                let hipsSeen = bothSh && (hipLS?.conf ?? 0) >= 0.20 && (hipRS?.conf ?? 0) >= 0.20
+                let bodySize: CGFloat = hipsSeen
+                    ? hypot((sortX - (hipLS!.pt.x + hipRS!.pt.x) * 0.5) * screenAspect, centerY - (hipLS!.pt.y + hipRS!.pt.y) * 0.5)
+                    : shW * 1.48
+                let handsUp = [wrLS, wrRS].contains { $0 != nil && $0!.conf >= 0.25 && $0!.pt.y < centerY - 0.03 }
+                let body = PlayerLock.Body(
+                    index: rawDetections.count,
+                    x: Double(sortX),
+                    y: Double(centerY),
+                    size: Double(max(0.08, min(1.3, bodySize))),
+                    handsUp: handsUp
+                )
                 rawDetections.append(RawDetection(
+                    body: body,
+                    affinity: playerLock.affinity(body, now: now, aspect: Double(screenAspect)),
                     sortX: sortX,
                     centerY: centerY,
                     shW: shW,
@@ -842,10 +897,15 @@ extension VisionCameraManager: AVCaptureVideoDataOutputSampleBufferDelegate {
             }
 
             // Step 1b: Pose NMS Deduplication — prevents 1 person in 2P mode from spawning duplicate 4-dot skeletons!
-            let ranked = rawDetections.sorted { $0.qualityScore > $1.qualityScore }
+            // 자리 주인과 가까운 골격을 먼저 남기고, 몸만 겹친 다른 사람은 버리지 않고 overlapped로 표시합니다.
+            let ranked = rawDetections.sorted {
+                $0.affinity == $1.affinity ? $0.qualityScore > $1.qualityScore : $0.affinity < $1.affinity
+            }
             var deduped: [RawDetection] = []
+            var bodies: [PlayerLock.Body] = []
             for cand in ranked {
                 var isDup = false
+                var isOverlapped = false
                 for k in deduped {
                     let refShW = max(0.14, max(cand.shW, k.shW))
                     let cDist = hypot((cand.sortX - k.sortX) * screenAspect, cand.centerY - k.centerY)
@@ -864,10 +924,14 @@ extension VisionCameraManager: AVCaptureVideoDataOutputSampleBufferDelegate {
                         let aB = max(1e-5, k.bbox.width * k.bbox.height)
                         let iou = interArea / max(1e-5, aA + aB - interArea)
                         let contain = interArea / min(aA, aB)
-                        if iou > 0.28 || contain > 0.48 { isDup = true; break }
+                        if iou > 0.28 || contain > 0.48 { isOverlapped = true }
                     }
                 }
-                if !isDup { deduped.append(cand) }
+                if isDup { continue }
+                var body = cand.body
+                body.overlapped = isOverlapped
+                bodies.append(body)
+                if !isOverlapped { deduped.append(cand) }
             }
 
             // Expire stale player slots absent > 1.2s so re-entry snaps cleanly
@@ -875,32 +939,14 @@ extension VisionCameraManager: AVCaptureVideoDataOutputSampleBufferDelegate {
                 playerStates.removeValue(forKey: slotIdx)
             }
 
-            // Step 1c: Persistent slot assignment (0 = P1 Momo left, 1 = P2 Popo right)
-            var assigned: [(slotId: Int, det: RawDetection)] = []
-            if !deduped.isEmpty {
-                if visionExpectedPlayers <= 1 {
-                    var pick = deduped[0]
-                    if deduped.count > 1, let prev0 = playerStates[0], now - prev0.lastSeenTime < 0.9 {
-                        pick = deduped.min(by: { abs($0.sortX - prev0.lastCenterX) < abs($1.sortX - prev0.lastCenterX) }) ?? deduped[0]
-                    }
-                    assigned = [(0, pick)]
-                } else {
-                    let top2 = Array(deduped.prefix(2))
-                    if top2.count == 2 {
-                        let lr = top2.sorted { $0.sortX < $1.sortX }
-                        assigned = [(0, lr[0]), (1, lr[1])]
-                    } else {
-                        let single = top2[0]
-                        let has0 = (playerStates[0] != nil) && (now - playerStates[0]!.lastSeenTime < 0.7)
-                        let has1 = (playerStates[1] != nil) && (now - playerStates[1]!.lastSeenTime < 0.7)
-                        if has1 && !has0 && abs(single.sortX - playerStates[1]!.lastCenterX) < 0.26 {
-                            assigned = [(1, single)]
-                        } else {
-                            assigned = [(0, single)]
-                        }
-                    }
-                }
-            }
+            // Step 1c: 사람 고정 규칙으로 자리 배정 (0 = 1P 모모, 1 = 2P 포포)
+            let assigned = playerLock.assign(
+                bodies,
+                now: now,
+                phase: phase,
+                players: visionExpectedPlayers,
+                aspect: Double(screenAspect)
+            )
 
             // Step 2: Filter ALL 14 joints FIRST (One-Euro + Confidence Hysteresis/EMA + 0.45s Persistence + Aspect-Corrected Non-Destructive Clamping + Palm Projection)
             let enterConf: CGFloat = 0.28
@@ -943,15 +989,18 @@ extension VisionCameraManager: AVCaptureVideoDataOutputSampleBufferDelegate {
             }
 
             var limited: [PlayerPose] = []
-            for (idx, det) in assigned {
+            for seat in assigned {
+                let idx = seat.slotId
+                let det = rawDetections[seat.body.index]
                 var state: PlayerTrackerState
                 if let existing = playerStates[idx],
+                   existing.trackId == seat.trackId,
                    now - existing.lastSeenTime <= 1.2,
                    abs(det.sortX - existing.lastCenterX) <= 0.36 {
                     state = existing
                 } else {
                     let initTorso = max(0.18, min(1.25, det.shW * 1.48))
-                    state = PlayerTrackerState(initialCenterX: det.sortX, initialTorsoH: initTorso)
+                    state = PlayerTrackerState(trackId: seat.trackId, initialCenterX: det.sortX, initialTorsoH: initTorso)
                 }
                 let dt = CGFloat(max(0.008, min(0.10, state.prevTime > 0 ? (now - state.prevTime) : 0.016)))
                 state.prevTime = now
@@ -1237,7 +1286,7 @@ extension VisionCameraManager: AVCaptureVideoDataOutputSampleBufferDelegate {
             latestPlayersSnapshot = limited
             let mode = publishMode
             poseLock.unlock()
-            notePresence(limited.count, at: frameNow)
+            notePresence(phase: phase, at: frameNow)
 
             guard mode != .none else { return }
 
@@ -1297,6 +1346,11 @@ extension VisionCameraManager: AVCaptureVideoDataOutputSampleBufferDelegate {
                     candidates.append(HandCand(key: key, pt: pt, conf: conf, isCurrent: isCurrent))
                 }
             }
+        }
+
+        // 커서는 손이 아니라 사람에게 고정: 주인이 손을 내린 뒤에야 다른 사람이 이어받습니다.
+        if let owner = dominantHandKey?.split(separator: ":").first {
+            candidates.removeAll { $0.key.split(separator: ":").first != owner }
         }
 
         guard !candidates.isEmpty else {

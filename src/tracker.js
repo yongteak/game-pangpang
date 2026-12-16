@@ -4,6 +4,8 @@
  * (developer mode, or when a parent picks touch play after a camera error).
  */
 
+import { PlayerLock } from "./playerLock.js";
+
 const MEDIAPIPE_BUNDLE =
   "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
 const MEDIAPIPE_WASM =
@@ -11,6 +13,7 @@ const MEDIAPIPE_WASM =
 const POSE_MODEL =
   "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
 const MODEL_LOAD_TIMEOUT_MS = 15000;
+const MAX_BODIES = 4;
 
 const CAMERA_ERROR_STATUS = {
   denied: "카메라 권한이 꺼져 있어요",
@@ -47,6 +50,7 @@ export class PoseTracker {
 
     // Normalized [0..1] player states (mirrored X + aspect-fill mapped to match <video object-fit: cover>)
     this.players = [];
+    this.lock = new PlayerLock();
     this.prevHands = new Map();
     this.poseFilters = new Map(); // Per-player slot 14-joint True One-Euro + Confidence Hysteresis + 0.45s Occlusion Persistence
     this.pointerPos = { x: 0.5, y: 0.5, active: false };
@@ -213,15 +217,19 @@ export class PoseTracker {
 
   /**
    * Pose Non-Maximum Suppression (NMS): eliminates duplicate/overlapping skeletons
-   * emitted by MediaPipe `numPoses: 2` on a single person (fixes the 2P 4-simultaneous-dots bug!).
+   * emitted by MediaPipe on a single person (fixes the 2P 4-simultaneous-dots bug!).
+   * 자리 주인과 가까운 골격을 먼저 남기고, 몸만 겹친 다른 사람은 버리지 않고 overlapped로 표시합니다.
    */
   static deduplicatePoses(rawParsed, aspect = 16 / 9) {
-    if (rawParsed.length <= 1) return rawParsed;
-    const ranked = [...rawParsed].sort((a, b) => b.qualityScore - a.qualityScore);
+    const ranked = [...rawParsed].sort((a, b) =>
+      a.affinity === b.affinity ? b.qualityScore - a.qualityScore : a.affinity - b.affinity
+    );
     const kept = [];
+    const overlapped = [];
 
     for (const cand of ranked) {
       let isDuplicate = false;
+      let isOverlapped = false;
       for (const k of kept) {
         const refShW = Math.max(0.14, cand.shW, k.shW);
         const centerDist = Math.hypot((cand.sortX - k.sortX) * aspect, cand.centerY - k.centerY);
@@ -237,10 +245,7 @@ export class PoseTracker {
           }
         }
         const ov = PoseTracker.bboxOverlap(cand.bbox, k.bbox);
-        if (ov.iou > 0.28 || ov.contain > 0.48) {
-          isDuplicate = true;
-          break;
-        }
+        if (ov.iou > 0.28 || ov.contain > 0.48) isOverlapped = true;
         // Check if both hands overlap (direct or swapped L/R)
         const dLL = Math.hypot((cand.leftHand.x - k.leftHand.x) * aspect, cand.leftHand.y - k.leftHand.y);
         const dRR = Math.hypot((cand.rightHand.x - k.rightHand.x) * aspect, cand.rightHand.y - k.rightHand.y);
@@ -251,9 +256,11 @@ export class PoseTracker {
           break;
         }
       }
-      if (!isDuplicate) kept.push(cand);
+      if (isDuplicate) continue;
+      cand.overlapped = isOverlapped;
+      (isOverlapped ? overlapped : kept).push(cand);
     }
-    return kept;
+    return [...kept, ...overlapped];
   }
 
   /**
@@ -422,7 +429,11 @@ export class PoseTracker {
       }
     }
 
-    if (!candidates.length) {
+    // 커서는 손이 아니라 사람에게 고정: 주인이 손을 내린 뒤에야 다른 사람이 이어받습니다.
+    const owner = this.dominantHandKey?.split(":")[0];
+    const usable = owner ? candidates.filter((c) => c.key.split(":")[0] === owner) : candidates;
+
+    if (!usable.length) {
       this._acLostTimer += dt;
       this._acCandidateKey = null;
       this._acCandidateHold = 0;
@@ -435,9 +446,9 @@ export class PoseTracker {
     this._acLostTimer = 0;
 
     // Pick highest raised hand, with strong sticky lock on current dominant hand
-    candidates.sort((a, b) => a.hd.y - b.hd.y);
-    const highest = candidates[0];
-    const current = candidates.find((c) => c.isCurrent);
+    usable.sort((a, b) => a.hd.y - b.hd.y);
+    const highest = usable[0];
+    const current = usable.find((c) => c.isCurrent);
 
     let chosen = current || highest;
     if (current && highest.key !== current.key) {
@@ -532,7 +543,7 @@ export class PoseTracker {
       return;
     }
 
-    // 2) Load MediaPipe PoseLandmarker (up to 2 players, stricter confidence to prevent ghost duplicates)
+    // 2) Load MediaPipe PoseLandmarker (more bodies than players so bystanders never crowd a child out, stricter confidence to prevent ghost duplicates)
     if (!this.landmarker) {
       this.onStatus("AI 모션 인식 모델 불러오는 중...");
       // A timed-out load keeps running; a retry awaits the same promise instead of starting a second landmarker.
@@ -563,7 +574,7 @@ export class PoseTracker {
       vision.PoseLandmarker.createFromOptions(fileset, {
         baseOptions: { modelAssetPath: POSE_MODEL, delegate },
         runningMode: "VIDEO",
-        numPoses: 2,
+        numPoses: MAX_BODIES,
         minPoseDetectionConfidence: 0.55,
         minPosePresenceConfidence: 0.55,
         minTrackingConfidence: 0.50,
@@ -606,58 +617,10 @@ export class PoseTracker {
   }
 
   /**
-   * Assigns persistent player slot IDs (0 = P1 Momo left, 1 = P2 Popo right) without
-   * cross-contaminating One-Euro filter states across different people.
-   */
-  assignPlayerSlots(deduped, expectedPlayers, now) {
-    if (!deduped.length) return [];
-
-    // Expire stale filter slots absent > 1.2s
-    for (const [slotId, pf] of this.poseFilters.entries()) {
-      if (now - pf.lastTime > 1.2) {
-        this.poseFilters.delete(slotId);
-        this.prevHands.delete(slotId);
-      }
-    }
-
-    if (expectedPlayers <= 1) {
-      const prev0 = this.poseFilters.get(0);
-      let pick = deduped[0]; // Already highest qualityScore
-      if (deduped.length > 1 && prev0 && now - prev0.lastTime < 0.9) {
-        pick = deduped.reduce((best, cand) =>
-          Math.abs(cand.sortX - prev0.lastCenterX) < Math.abs(best.sortX - prev0.lastCenterX) ? cand : best
-        );
-      }
-      return [{ slotId: 0, raw: pick }];
-    }
-
-    const limited = deduped.slice(0, 2);
-    if (limited.length === 2) {
-      limited.sort((a, b) => a.sortX - b.sortX);
-      return [
-        { slotId: 0, raw: limited[0] },
-        { slotId: 1, raw: limited[1] },
-      ];
-    }
-
-    // 1 real person detected in 2P mode:
-    // Keep slot 1 ONLY if slot 1 was active recently while slot 0 was absent & person is near slot 1
-    const single = limited[0];
-    const pf0 = this.poseFilters.get(0);
-    const pf1 = this.poseFilters.get(1);
-    const has0 = pf0 && now - pf0.lastTime < 0.7;
-    const has1 = pf1 && now - pf1.lastTime < 0.7;
-    if (has1 && !has0 && Math.abs(single.sortX - pf1.lastCenterX) < 0.26) {
-      return [{ slotId: 1, raw: single }];
-    }
-    return [{ slotId: 0, raw: single }];
-  }
-
-  /**
    * Returns an array of genuinely detected players (deduplicated via Pose NMS):
    * [{ id: 0|1, centerX, centerY, head, leftHand, rightHand, handsUp, motion, metrics }]
    */
-  update(expectedPlayers = 2) {
+  update(expectedPlayers = 2, phase = "play") {
     if (this.mode === "mediapipe" && this.landmarker && this.video.readyState >= 2) {
       if (this.video.currentTime !== this.lastVideoTime) {
         this.lastVideoTime = this.video.currentTime;
@@ -703,6 +666,17 @@ export class PoseTracker {
           const shW = bothSh
             ? Math.max(0.06, Math.hypot((shL.x - shR.x) * aspect, shL.y - shR.y))
             : 0.24;
+          const hipsSeen = bothSh && hipL.v >= 0.35 && hipR.v >= 0.35 && hipL.y < 0.96 && hipR.y < 0.96;
+          const bodySize = hipsSeen
+            ? Math.hypot((sortX - (hipL.x + hipR.x) * 0.5) * aspect, centerY - (hipL.y + hipR.y) * 0.5)
+            : shW * 1.48;
+          const handRaised = (hand) => hand.v >= 0.3 && hand.y < centerY - 0.05;
+          const body = {
+            x: sortX,
+            y: centerY,
+            size: PoseTracker.clamp(bodySize, 0.08, 1.3),
+            handsUp: handRaised(leftHand) || handRaised(rightHand),
+          };
 
           // Upper-body bounding box for Pose NMS deduplication
           const boxPts = [head, shL, shR, elL, elR, hipL, hipR].filter((p) => p.v >= 0.28);
@@ -717,6 +691,8 @@ export class PoseTracker {
           const qualityScore = upperVisAvg + 0.22 * Math.min(1, shW * 2.4);
 
           rawParsed.push({
+            ...body,
+            affinity: this.lock.affinity(body, now, aspect),
             sortX,
             centerY,
             shW,
@@ -728,15 +704,15 @@ export class PoseTracker {
 
         // Deduplicate overlapping poses (kills 2P 4-simultaneous-dots bug on 1 person!)
         const deduped = PoseTracker.deduplicatePoses(rawParsed, aspect);
-        const assigned = this.assignPlayerSlots(deduped, expectedPlayers, now);
+        const assigned = this.lock.assign(deduped, now, { phase, players: expectedPlayers, aspect });
 
         let lastFrameDt = 1 / 30;
-        this.players = assigned.map(({ slotId, raw }) => {
+        this.players = assigned.map(({ slotId, trackId, body: raw }) => {
           let pf = this.poseFilters.get(slotId);
-          // Reset filter cleanly if slot expired OR jumped wildly (different person took the slot)
-          if (!pf || now - pf.lastTime > 1.2 || Math.abs(raw.sortX - (pf.lastCenterX ?? raw.sortX)) > 0.36) {
+          // Reset filter cleanly if slot expired, jumped wildly OR changed hands to a different person
+          if (!pf || pf.trackId !== trackId || now - pf.lastTime > 1.2 || Math.abs(raw.sortX - (pf.lastCenterX ?? raw.sortX)) > 0.36) {
             const initTorso = PoseTracker.clamp(raw.shW * 1.48, 0.18, 1.25);
-            pf = { lastTime: now - 1 / 30, lastCenterX: raw.sortX, torsoH: initTorso, joints: {} };
+            pf = { trackId, lastTime: now - 1 / 30, lastCenterX: raw.sortX, torsoH: initTorso, joints: {} };
             this.poseFilters.set(slotId, pf);
             this.prevHands.delete(slotId);
           }

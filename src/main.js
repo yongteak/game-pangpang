@@ -358,7 +358,7 @@ class PangPangApp {
     this.sound.pauseBgm();
     const lost = reason === "lost";
     this.el.pauseTitle.textContent = lost ? "어디 갔지?" : "잠깐 쉬어가기";
-    this.el.pauseSub.textContent = lost ? "화면 안으로 돌아오면 다시 시작해요!" : "";
+    this.el.pauseSub.textContent = lost ? "가운데로 돌아와서 만세! 해주세요" : "";
     this.el.pauseSub.classList.toggle("hidden", !lost);
     this.el.modalPause.classList.remove("hidden");
   }
@@ -378,13 +378,20 @@ class PangPangApp {
     this.showCameraError(this.tracker.error);
   }
 
-  /** 카메라로 플레이 중 아무도 안 보이면 자동 일시정지하고, 다시 보이면 자동으로 이어서 합니다. */
-  updatePresence(players, dt) {
+  /** 사람 고정 규칙에 쓰는 지금 단계 */
+  get lockPhase() {
+    if (this.screen === "select") return "menu";
+    if (this.screen === "ready") return "ready";
+    return this.paused || this.screen === "clear" ? "pause" : "play";
+  }
+
+  /** 카메라로 플레이 중 함께하던 아이가 안 보이면 자동 일시정지하고, 다시 보이면 자동으로 이어서 합니다. */
+  updatePresence(dt) {
     if (this.tracker.mode !== "mediapipe" || this.engine.finished) {
       this.lostTimer = 0;
       return;
     }
-    const present = players.length > 0;
+    const present = this.tracker.lock.partyPresent;
     if (!this.paused) {
       this.lostTimer = present ? 0 : this.lostTimer + dt;
       if (this.lostTimer >= LOST_PAUSE_AFTER_S) this.openPause("lost");
@@ -556,6 +563,7 @@ class PangPangApp {
 
     document.getElementById("btn-resume").addEventListener("click", () => {
       this.sound.playClick();
+      this.tracker.lock.releaseGone();
       this.closePause();
       this.sound.resumeBgm();
     });
@@ -1114,6 +1122,7 @@ class PangPangApp {
     this.showScreen("ingame");
     const hideDots = this.selectedGame === "animal" || this.selectedGame === "jungle";
     this.el.progressDots.classList.toggle("hidden", hideDots);
+    this.el.ingameCallout.classList.toggle("callout-low", this.selectedGame === "jungle");
     this.engine.reset(this.selectedGame, this.settings);
   }
 
@@ -1606,7 +1615,7 @@ class PangPangApp {
     this.checkCameraDropped();
     if (this.screen === "select") {
       if (!this.settings.devMode && this.cameraReady) {
-        this.tracker.update(this.settings.players);
+        this.tracker.update(this.settings.players, this.lockPhase);
         this.updateGlobalAirCursor(dt, w, h);
       }
     } else if (["ready", "countdown", "ingame", "clear"].includes(this.screen)) {
@@ -1615,7 +1624,7 @@ class PangPangApp {
         this.drawFallbackBackdrop(w, h);
       }
 
-      const players = this.tracker.update(this.settings.players);
+      const players = this.tracker.update(this.settings.players, this.lockPhase);
 
       if (this.screen === "ready" || this.screen === "countdown") {
         this.drawReadyZones(players, w, h, dt);
@@ -1637,7 +1646,7 @@ class PangPangApp {
           }
         }
       } else if (this.screen === "ingame" || this.screen === "clear") {
-        if (this.screen === "ingame") this.updatePresence(players, dt);
+        if (this.screen === "ingame") this.updatePresence(dt);
         if (!this.paused) {
           this.engine.update(dt, players, w, h);
         }

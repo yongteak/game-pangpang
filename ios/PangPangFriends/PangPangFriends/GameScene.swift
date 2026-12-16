@@ -1729,7 +1729,7 @@ final class KidsGameScene: SKScene {
             jungleRunCooldown = 0
             setupJungleGame()
             reportProgress(0, 5)
-            onCallout?("🌿 달려라 정글 모험! 제자리 달리기 시작!!", 2.8)
+            onCallout?("", 0)
             SoundEngine.shared.startBgm(track: "bgm_adventure", rate: 1.0)
 
         case .mole:
@@ -4667,7 +4667,7 @@ final class KidsGameScene: SKScene {
         gameLayer.addChild(jumpBadge.container)
         jungleBadges = [.run: runBadge, .squat: squatBadge, .jump: jumpBadge]
 
-        enterJunglePhase(.run, announce: false)
+        enterJunglePhase(.run)
     }
 
     private func clearJungleStars() {
@@ -4675,7 +4675,7 @@ final class KidsGameScene: SKScene {
         jungleStars.removeAll()
     }
 
-    private func enterJunglePhase(_ next: JunglePhase, announce: Bool = true) {
+    private func enterJunglePhase(_ next: JunglePhase) {
         junglePhase = next
         junglePhaseProgress = 0
         clearJungleStars()
@@ -4687,7 +4687,6 @@ final class KidsGameScene: SKScene {
             jungleVineFallback?.isHidden = true
             junglePhasePill?.fillColor = UIColor(red: 0.14, green: 0.72, blue: 0.42, alpha: 0.94)
             setStickerLabel(junglePhaseLbl, text: "🏃 제자리 달리기!", fontSize: 21, strokeColor: UIColor(red: 0.08, green: 0.33, blue: 0.18, alpha: 1), strokeWidth: 6.0)
-            if announce { onCallout?("🏃 신나게 제자리 달리기!!", 2.2) }
 
         case .squat:
             junglePhaseTimer = 6.8
@@ -4697,7 +4696,6 @@ final class KidsGameScene: SKScene {
             jungleVineFallback?.position = CGPoint(x: size.width * 0.5, y: size.height + 90)
             junglePhasePill?.fillColor = UIColor(red: 0.96, green: 0.56, blue: 0.12, alpha: 0.94)
             setStickerLabel(junglePhaseLbl, text: "🌿 숙여요! 웅크리기!", fontSize: 21, strokeColor: UIColor(red: 0.49, green: 0.18, blue: 0.07, alpha: 1), strokeWidth: 6.0)
-            if announce { onCallout?("🌿 덩굴이 내려와요! 쏙 웅크리기!!", 2.4) }
 
         case .jump:
             junglePhaseTimer = 6.8
@@ -4706,7 +4704,6 @@ final class KidsGameScene: SKScene {
             junglePhasePill?.fillColor = UIColor(red: 0.95, green: 0.72, blue: 0.08, alpha: 0.95)
             setStickerLabel(junglePhaseLbl, text: "⭐ 점프 만세! 별 터치!", fontSize: 21, strokeColor: UIColor(red: 0.47, green: 0.21, blue: 0.06, alpha: 1), strokeWidth: 6.0)
             spawnJungleStars()
-            if announce { onCallout?("⭐ 점프 만세! 하늘의 별을 팡팡 터치!!", 2.4) }
         }
     }
 
@@ -4716,7 +4713,9 @@ final class KidsGameScene: SKScene {
         let r = min(size.width, size.height) * 0.082
         for i in 0..<count {
             let frac = count > 1 ? (0.18 + 0.64 * CGFloat(i) / CGFloat(count - 1)) : 0.5
-            let baseY = size.height * (0.72 + (i % 2 == 0 ? 0.08 : 0.02))
+            // 별이 흔들려도 맨 윗줄(점수, 진행 막대) 아래에 있도록 합니다.
+            let topY = min(size.height * 0.80, size.height - 58 - r * 1.05 - 10)
+            let baseY = topY - (i % 2 == 0 ? 0 : size.height * 0.06)
             let node: SKSpriteNode
             if let tex = textures["star_3d"] {
                 node = SKSpriteNode(texture: tex)
@@ -4755,9 +4754,9 @@ final class KidsGameScene: SKScene {
             return
         }
 
-        // Layout top 5-flag jungle track & phase pill (lifted into clean top-center HUD space!)
+        // 진행 막대는 일시정지 버튼과 점수판 사이 맨 윗줄, 동작 안내는 별과 겹치지 않게 아래쪽에 둡니다.
         let trackW = min(380, size.width * 0.44)
-        let trackPos = CGPoint(x: size.width * 0.5, y: size.height - 54)
+        let trackPos = CGPoint(x: size.width * 0.5, y: size.height - 33)
         jungleTrackBg?.position = trackPos
         jungleTrackFill?.position = trackPos
         let jStep = Int((totalRatio * 180.0).rounded())
@@ -4776,11 +4775,11 @@ final class KidsGameScene: SKScene {
         }
         jungleTrackMomo?.position = CGPoint(
             x: trackPos.x - (trackW * 0.46) + (trackW * 0.92) * totalRatio,
-            y: trackPos.y + 18 + abs(sin(t * 9)) * 6
+            y: trackPos.y + 2 + abs(sin(t * 9)) * 4
         )
 
-        junglePhasePill?.position = CGPoint(x: size.width * 0.5, y: size.height - 96)
-        junglePhaseLbl?.position = CGPoint(x: size.width * 0.5, y: size.height - 96)
+        junglePhasePill?.position = CGPoint(x: size.width * 0.5, y: 40)
+        junglePhaseLbl?.position = CGPoint(x: size.width * 0.5, y: 40)
 
         // Phase logic
         let hMult = settings.speed.hitboxMult
@@ -4910,11 +4909,11 @@ final class KidsGameScene: SKScene {
             switch junglePhase {
             case .run:
                 subAction = .run
-                targetY = size.height * 0.34
+                targetY = size.height * 0.42
                 rigBpm = jungleRunningNow ? 148.0 : 112.0
             case .squat:
                 subAction = .squat
-                targetY = size.height * 0.30
+                targetY = size.height * 0.40
                 rigBpm = 128.0
             case .jump:
                 subAction = .jump
@@ -4933,7 +4932,7 @@ final class KidsGameScene: SKScene {
             updateCircularMoveBadge(bRun, progress: junglePhase == .run ? junglePhaseProgress : 0, active: junglePhase == .run, pulse: activePulse)
         }
         if let bSquat = jungleBadges[.squat] {
-            bSquat.container.position = CGPoint(x: 158, y: 72)
+            bSquat.container.position = CGPoint(x: 172, y: 72)
             updateCircularMoveBadge(bSquat, progress: junglePhase == .squat ? junglePhaseProgress : 0, active: junglePhase == .squat, pulse: activePulse)
         }
         if let bJump = jungleBadges[.jump] {
