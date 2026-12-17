@@ -5,8 +5,9 @@ import SwiftUI
 struct AirPlayButton: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
-        picker.tintColor = UIColor(red: 0.29, green: 0.35, blue: 0.44, alpha: 1)
-        picker.activeTintColor = UIColor(red: 0.29, green: 0.83, blue: 0.78, alpha: 1)
+        picker.prioritizesVideoDevices = true
+        picker.tintColor = .clear
+        picker.activeTintColor = .clear
         return picker
     }
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
@@ -23,177 +24,306 @@ struct HomeScreenView: View {
     @State private var popoBounce = false
 
     var body: some View {
-        ZStack {
-            // Cream-to-sky pastel background matching mockup_01_home
-            LinearGradient(
-                colors: [
-                    Color(red: 1.0, green: 0.96, blue: 0.89),
-                    Color(red: 1.0, green: 0.98, blue: 0.95),
-                    Color(red: 0.82, green: 0.94, blue: 1.0),
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
+        GeometryReader { geo in
+            let isCompactH = geo.size.height < 500
+            let isCompactW = geo.size.width < 780
 
-            // Soft rising soap bubbles
-            RisingBubblesView()
-
-            VStack(spacing: 0) {
-                // Top-right AirPlay & Settings glass buttons
-                HStack {
-                    Spacer()
-                    HStack(spacing: 10) {
-                        AirPlayButton()
-                            .frame(width: 44, height: 44)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .overlay(Circle().stroke(.white.opacity(0.8), lineWidth: 1.5))
-
-                        Button(action: {
-                            SoundEngine.shared.playClick()
-                            onOpenSettings()
-                        }) {
-                            BundleImage.swiftUIImage(named: "ui_gear")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 26, height: 26)
-                                .frame(width: 44, height: 44)
-                                .background(.ultraThinMaterial, in: Circle())
-                                .overlay(Circle().stroke(.white.opacity(0.8), lineWidth: 1.5))
-                        }
-                    }
+            ZStack {
+                // Rich pastel cream-to-sky background matching mockup_01_home
+                ZStack {
+                    LinearGradient(
+                        colors: [
+                            Color(red: 1.0, green: 0.945, blue: 0.812),
+                            Color(red: 1.0, green: 0.976, blue: 0.922),
+                            Color(red: 0.780, green: 0.933, blue: 1.0),
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    RadialGradient(
+                        colors: [
+                            Color(red: 0.60, green: 0.875, blue: 1.0).opacity(0.88),
+                            Color(red: 0.60, green: 0.875, blue: 1.0).opacity(0.0),
+                        ],
+                        center: UnitPoint(x: 0.86, y: 0.14),
+                        startRadius: 12,
+                        endRadius: isCompactH ? 390 : 540
+                    )
                 }
-                .padding(.top, 8)
-                .padding(.horizontal, 20)
+                .ignoresSafeArea()
 
-                Spacer(minLength: 0)
+                // Soft iridescent floating soap bubbles and sparkles
+                RisingBubblesView()
 
-                // HD 3D Puffy Logo
-                BundleImage.swiftUIImage(named: "logo_pangpang")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: 320, maxHeight: 86)
-                    .shadow(color: .brown.opacity(0.14), radius: 8, y: 4)
-                    .offset(y: floatUp ? -4 : 0)
-                    .animation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true), value: floatUp)
+                // Hero stack centered cleanly without being pushed down by the top-right buttons
+                VStack(spacing: isCompactH ? -8 : 0) {
+                    Spacer(minLength: isCompactH ? 4 : 18)
 
-                // Characters stage with silky 1P <-> 2P glide
-                ZStack(alignment: .bottom) {
-                    // Momo (P1)
-                    BundleImage.swiftUIImage(named: "momo")
+                    // HD 3D Puffy Logo
+                    BundleImage.swiftUIImage(named: "logo_pangpang")
                         .resizable()
                         .scaledToFit()
-                        .frame(height: settings.players == 1 ? 205 : 190)
-                        .shadow(color: .black.opacity(0.12), radius: 10, y: 6)
-                        .offset(
-                            x: settings.players == 1 ? 0 : -135,
-                            y: (floatUp ? -5 : 0) + (momoBounce ? -14 : 0)
-                        )
-                        .animation(.easeOut(duration: 0.5), value: settings.players)
-                        .animation(.easeInOut(duration: 2.0).repeatForever(autoreverses: true), value: floatUp)
-                        .onTapGesture {
-                            SoundEngine.shared.playPop(combo: 1)
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) { momoBounce = true }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                                withAnimation(.spring()) { momoBounce = false }
-                            }
-                        }
+                        .frame(maxWidth: isCompactH ? 386 : 490, maxHeight: isCompactH ? 104 : 138)
+                        .shadow(color: Color(red: 0.35, green: 0.22, blue: 0.10).opacity(0.18), radius: 10, y: 5)
+                        .offset(y: floatUp ? -4 : 0)
+                        .animation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true), value: floatUp)
 
-                    // Popo (P2)
-                    BundleImage.swiftUIImage(named: "popo")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(height: 178)
-                        .shadow(color: .black.opacity(0.12), radius: 10, y: 6)
-                        .offset(
-                            x: settings.players == 1 ? 190 : 135,
-                            y: (floatUp ? 0 : -5) + (popoBounce ? -14 : 0)
-                        )
-                        .opacity(settings.players == 1 ? 0 : 1)
-                        .scaleEffect(settings.players == 1 ? 0.85 : 1)
-                        .animation(.easeOut(duration: 0.45), value: settings.players)
-                        .animation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true), value: floatUp)
-                        .onTapGesture {
-                            SoundEngine.shared.playPop(combo: 3)
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) { popoBounce = true }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                                withAnimation(.spring()) { popoBounce = false }
-                            }
-                        }
-
-                    // Centered Floating 1P/2P Toggle & Clean Yellow Start Button
-                    VStack(spacing: 10) {
-                        PlayerSegmentPill(players: $settings.players)
-
-                        Button(action: {
-                            SoundEngine.shared.playClick()
-                            onStart()
-                        }) {
-                            HStack(spacing: 8) {
-                                BundleImage.swiftUIImage(named: "ui_play")
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 24, height: 24)
-                                Text("시작!")
-                                    .font(AppFont.swiftUIFont(size: 25))
-                            }
-                            .foregroundStyle(.white)
-                            .shadow(color: Color(red: 0.620, green: 0.294, blue: 0.0).opacity(0.88), radius: 0, y: 2)
-                            .frame(minWidth: 186, minHeight: 50)
-                            .background(
-                                LinearGradient(
-                                    colors: [
-                                        Color(red: 1.0, green: 0.824, blue: 0.180),
-                                        Color(red: 1.0, green: 0.682, blue: 0.0),
-                                        Color(red: 0.910, green: 0.529, blue: 0.0),
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                in: Capsule()
+                    // Characters stage with silky 1P <-> 2P glide
+                    let momoH: CGFloat = isCompactH ? (settings.players == 1 ? 236 : 222) : (settings.players == 1 ? 330 : 306)
+                    let popoH: CGFloat = isCompactH ? 210 : 288
+                    let spreadX: CGFloat = isCompactW ? 156 : (isCompactH ? 172 : 220)
+                    ZStack(alignment: .bottom) {
+                        // Soft contact shadows under both mascots
+                        Ellipse()
+                            .fill(
+                                RadialGradient(
+                                    colors: [Color(red: 0.22, green: 0.30, blue: 0.40).opacity(0.18), .clear],
+                                    center: .center,
+                                    startRadius: 2,
+                                    endRadius: isCompactH ? 58 : 80
+                                )
                             )
-                            .overlay(Capsule().stroke(.white.opacity(0.78), lineWidth: 2.5))
-                            .shadow(color: Color(red: 0.949, green: 0.678, blue: 0.0).opacity(0.38), radius: 12, y: 5)
-                        }
-                    }
-                    .offset(y: 12)
-                }
-                .frame(height: 215)
+                            .frame(width: isCompactH ? 116 : 160, height: 18)
+                            .offset(x: settings.players == 1 ? 0 : -spreadX, y: 4)
+                            .animation(.easeOut(duration: 0.5), value: settings.players)
 
-                Spacer(minLength: 18)
+                        Ellipse()
+                            .fill(
+                                RadialGradient(
+                                    colors: [Color(red: 0.22, green: 0.30, blue: 0.40).opacity(0.18), .clear],
+                                    center: .center,
+                                    startRadius: 2,
+                                    endRadius: isCompactH ? 52 : 72
+                                )
+                            )
+                            .frame(width: isCompactH ? 104 : 144, height: 16)
+                            .offset(x: settings.players == 1 ? spreadX + 55 : spreadX, y: 4)
+                            .opacity(settings.players == 1 ? 0 : 1)
+                            .animation(.easeOut(duration: 0.45), value: settings.players)
+
+                        // Momo (P1)
+                        BundleImage.swiftUIImage(named: "momo")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(height: momoH)
+                            .shadow(color: .black.opacity(0.13), radius: 12, y: 6)
+                            .offset(
+                                x: settings.players == 1 ? 0 : -spreadX,
+                                y: (floatUp ? -5 : 0) + (momoBounce ? -14 : 0)
+                            )
+                            .animation(.easeOut(duration: 0.5), value: settings.players)
+                            .animation(.easeInOut(duration: 2.0).repeatForever(autoreverses: true), value: floatUp)
+                            .onTapGesture {
+                                SoundEngine.shared.playPop(combo: 1)
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) { momoBounce = true }
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                                    withAnimation(.spring()) { momoBounce = false }
+                                }
+                            }
+
+                        // Popo (P2)
+                        BundleImage.swiftUIImage(named: "popo")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(height: popoH)
+                            .shadow(color: .black.opacity(0.13), radius: 12, y: 6)
+                            .offset(
+                                x: settings.players == 1 ? spreadX + 55 : spreadX,
+                                y: (floatUp ? 0 : -5) + (popoBounce ? -14 : 0)
+                            )
+                            .opacity(settings.players == 1 ? 0 : 1)
+                            .scaleEffect(settings.players == 1 ? 0.85 : 1)
+                            .animation(.easeOut(duration: 0.45), value: settings.players)
+                            .animation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true), value: floatUp)
+                            .onTapGesture {
+                                SoundEngine.shared.playPop(combo: 3)
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) { popoBounce = true }
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                                    withAnimation(.spring()) { popoBounce = false }
+                                }
+                            }
+
+                        // Centered Floating 1P/2P Toggle & Tactile 3D Gold Start Button
+                        VStack(spacing: 11) {
+                            PlayerSegmentPill(players: $settings.players)
+                                .scaleEffect(isCompactH ? 1.04 : 1.12)
+
+                            Button(action: {
+                                SoundEngine.shared.playClick()
+                                onStart()
+                            }) {
+                                HStack(spacing: 9) {
+                                    BundleImage.swiftUIImage(named: "ui_play")
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 28, height: 28)
+                                        .shadow(color: Color(red: 0.65, green: 0.32, blue: 0.0).opacity(0.45), radius: 2, y: 1)
+                                    Text("시작!")
+                                        .font(AppFont.swiftUIFont(size: isCompactH ? 28 : 31))
+                                }
+                                .foregroundStyle(.white)
+                                .shadow(color: Color(red: 0.68, green: 0.35, blue: 0.0).opacity(0.72), radius: 0, y: 2)
+                                .frame(minWidth: isCompactH ? 196 : 226, minHeight: isCompactH ? 54 : 62)
+                                .background(
+                                    ZStack {
+                                        Capsule()
+                                            .fill(Color(red: 0.835, green: 0.478, blue: 0.0))
+                                            .offset(y: 5)
+                                        Capsule()
+                                            .fill(
+                                                LinearGradient(
+                                                    colors: [
+                                                        Color(red: 1.0, green: 0.894, blue: 0.302),
+                                                        Color(red: 1.0, green: 0.765, blue: 0.0),
+                                                        Color(red: 1.0, green: 0.620, blue: 0.0),
+                                                    ],
+                                                    startPoint: .top,
+                                                    endPoint: .bottom
+                                                )
+                                            )
+                                    }
+                                )
+                                .overlay(
+                                    Capsule()
+                                        .stroke(
+                                            LinearGradient(
+                                                colors: [.white.opacity(0.92), .white.opacity(0.28)],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            ),
+                                            lineWidth: 2.2
+                                        )
+                                )
+                                .shadow(color: Color(red: 0.90, green: 0.56, blue: 0.0).opacity(0.42), radius: 14, y: 9)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .offset(y: isCompactH ? 8 : 12)
+                    }
+                    .frame(height: isCompactH ? 240 : 340)
+
+                    Spacer(minLength: isCompactH ? 14 : 28)
+                }
+
+                // Top-right AirPlay & Settings frosted glass buttons overlaid independently
+                HStack(spacing: 12) {
+                    ZStack {
+                        BundleImage.swiftUIImage(named: "ui_tv")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 30, height: 30)
+                            .allowsHitTesting(false)
+                        AirPlayButton()
+                            .opacity(0.02)
+                    }
+                    .frame(width: 50, height: 50)
+                    .background(.white.opacity(0.58), in: Circle())
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.92), lineWidth: 1.8))
+                    .shadow(color: Color(red: 0.16, green: 0.30, blue: 0.48).opacity(0.14), radius: 10, y: 4)
+                    .accessibilityLabel("TV 미러링")
+
+                    Button(action: {
+                        SoundEngine.shared.playClick()
+                        onOpenSettings()
+                    }) {
+                        BundleImage.swiftUIImage(named: "ui_gear")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 30, height: 30)
+                            .frame(width: 50, height: 50)
+                            .background(.white.opacity(0.58), in: Circle())
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().stroke(.white.opacity(0.92), lineWidth: 1.8))
+                            .shadow(color: Color(red: 0.16, green: 0.30, blue: 0.48).opacity(0.14), radius: 10, y: 4)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 12)
+                .padding(.trailing, 20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
         }
         .onAppear { floatUp = true }
     }
 }
 
+private struct FourPointSparkle: Shape {
+    func path(in rect: CGRect) -> Path {
+        let cx = rect.midX, cy = rect.midY
+        let rx = rect.width * 0.5, ry = rect.height * 0.5
+        let irx = rx * 0.24, iry = ry * 0.24
+        var p = Path()
+        p.move(to: CGPoint(x: cx, y: cy - ry))
+        p.addQuadCurve(to: CGPoint(x: cx + rx, y: cy), control: CGPoint(x: cx + irx, y: cy - iry))
+        p.addQuadCurve(to: CGPoint(x: cx, y: cy + ry), control: CGPoint(x: cx + irx, y: cy + iry))
+        p.addQuadCurve(to: CGPoint(x: cx - rx, y: cy), control: CGPoint(x: cx - irx, y: cy + iry))
+        p.addQuadCurve(to: CGPoint(x: cx, y: cy - ry), control: CGPoint(x: cx - irx, y: cy - iry))
+        p.closeSubpath()
+        return p
+    }
+}
+
 struct RisingBubblesView: View {
     @State private var animate = false
-    private let specs: [(CGFloat, CGFloat, Double)] = [
-        (52, 0.16, 12), (28, 0.80, 10), (38, 0.26, 13), (22, 0.72, 9), (44, 0.86, 14),
+    @State private var twinkle = false
+    // (size, xFrac, baseYFrac, driftY, duration) so luminous bubbles flank the mascots immediately on appear
+    private let specs: [(CGFloat, CGFloat, CGFloat, CGFloat, Double)] = [
+        (58, 0.14, 0.34, -22, 5.2),
+        (34, 0.21, 0.64, 18, 4.4),
+        (24, 0.25, 0.22, -16, 4.8),
+        (46, 0.86, 0.42, -20, 5.6),
+        (30, 0.78, 0.66, 16, 4.2),
+        (22, 0.75, 0.26, -14, 4.6),
+        (42, 0.10, 0.78, -18, 5.0),
+    ]
+    private let sparkles: [(CGFloat, CGFloat, CGFloat, Double)] = [
+        (18, 0.24, 0.38, 0.0), (15, 0.76, 0.35, 0.9), (13, 0.17, 0.56, 1.5), (16, 0.83, 0.58, 0.5), (14, 0.72, 0.19, 1.8),
     ]
 
     var body: some View {
         GeometryReader { geo in
             ForEach(0..<specs.count, id: \.self) { i in
-                let (sz, xFrac, dur) = specs[i]
+                let (sz, xFrac, yFrac, driftY, dur) = specs[i]
                 Circle()
                     .fill(
                         RadialGradient(
-                            colors: [.white.opacity(0.85), Color.cyan.opacity(0.18), Color.pink.opacity(0.15)],
+                            colors: [
+                                .white.opacity(0.92),
+                                Color(red: 0.62, green: 0.90, blue: 1.0).opacity(0.28),
+                                Color(red: 1.0, green: 0.76, blue: 0.88).opacity(0.26),
+                            ],
                             center: .topLeading,
                             startRadius: 2,
                             endRadius: sz
                         )
                     )
-                    .overlay(Circle().stroke(.white.opacity(0.75), lineWidth: 1.2))
+                    .overlay(Circle().stroke(.white.opacity(0.88), lineWidth: 1.5))
+                    .shadow(color: Color(red: 0.45, green: 0.74, blue: 0.92).opacity(0.16), radius: 8, y: 3)
                     .frame(width: sz, height: sz)
-                    .position(x: geo.size.width * xFrac, y: animate ? -sz : geo.size.height + sz)
-                    .animation(.linear(duration: dur).repeatForever(autoreverses: false).delay(Double(i) * 1.6), value: animate)
+                    .position(
+                        x: geo.size.width * xFrac,
+                        y: geo.size.height * yFrac + (animate ? driftY : -driftY * 0.5)
+                    )
+                    .animation(.easeInOut(duration: dur).repeatForever(autoreverses: true), value: animate)
+            }
+            ForEach(0..<sparkles.count, id: \.self) { i in
+                let (sz, xFrac, yFrac, delay) = sparkles[i]
+                FourPointSparkle()
+                    .fill(Color.white)
+                    .frame(width: sz, height: sz)
+                    .shadow(color: Color(red: 0.95, green: 0.82, blue: 0.45).opacity(0.55), radius: 4)
+                    .scaleEffect(twinkle ? 1.22 : 0.76)
+                    .opacity(twinkle ? 0.98 : 0.45)
+                    .position(x: geo.size.width * xFrac, y: geo.size.height * yFrac)
+                    .animation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true).delay(delay), value: twinkle)
             }
         }
         .allowsHitTesting(false)
-        .onAppear { animate = true }
+        .onAppear {
+            animate = true
+            twinkle = true
+        }
     }
 }
 
@@ -326,70 +456,89 @@ struct StageSelectView: View {
 
     var body: some View {
         GeometryReader { geo in
-            ZStack(alignment: .bottomTrailing) {
-                if camera.isUsingCamera && !settings.devMode {
+            let isLiveCamera = camera.isUsingCamera && !settings.devMode
+            let isCompactH = geo.size.height < 500
+            let isCompactW = geo.size.width < 780
+            let cardArtH = min(210, max(112, geo.size.height * 0.32))
+            let arrowSize: CGFloat = isCompactW ? 42 : 52
+
+            ZStack {
+                if isLiveCamera {
                     // Persistent CameraPreviewView is mounted in ContentView root so screen transitions never stutter!
                     Color(red: 0.06, green: 0.10, blue: 0.18)
                         .opacity(0.22)
                         .ignoresSafeArea()
                 } else {
                     LinearGradient(
-                        colors: [Color(red: 0.78, green: 0.92, blue: 1.0), Color(red: 1.0, green: 0.98, blue: 0.92)],
+                        colors: [
+                            Color(red: 0.698, green: 0.902, blue: 1.0),
+                            Color(red: 0.914, green: 0.973, blue: 0.988),
+                            Color(red: 0.996, green: 0.957, blue: 0.863),
+                        ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                     .ignoresSafeArea()
                 }
 
-                VStack(spacing: 8) {
-                    // Header bar (all buttons support Single-Hand Air Cursor + instant touch!)
-                    HStack {
-                        Button(action: { SoundEngine.shared.playClick(); onBack() }) {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 18, weight: .black))
-                                .foregroundStyle(Color(red: 0.16, green: 0.20, blue: 0.27))
-                                .frame(width: 44, height: 44)
-                                .background(.white.opacity(0.95), in: Circle())
-                                .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
-                        }
-                        .handTarget("select_back", hovered: hoveredGlobalTarget)
-
-                        Spacer()
-                        Text("놀이 고르기")
-                            .font(AppFont.swiftUIFont(size: 27))
-                            .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
-                            .padding(.horizontal, 22)
-                            .padding(.vertical, 6)
-                            .background(.white.opacity(0.90), in: Capsule())
-                            .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
-                        Spacer()
-
-                        HStack(spacing: 10) {
-                            PlayerSegmentPill(players: $settings.players, prefix: "select", hoveredTarget: hoveredGlobalTarget)
-                            Button(action: { SoundEngine.shared.playClick(); onOpenSettings() }) {
-                                BundleImage.swiftUIImage(named: "ui_gear")
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 25, height: 25)
-                                    .frame(width: 44, height: 44)
-                                    .background(.white.opacity(0.95), in: Circle())
+                VStack(spacing: isCompactH ? 10 : 14) {
+                    // Header bar with truly centered title (all buttons support Single-Hand Air Cursor + instant touch!)
+                    ZStack {
+                        HStack {
+                            Button(action: { SoundEngine.shared.playClick(); onBack() }) {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 19, weight: .black))
+                                    .foregroundStyle(Color(red: 0.15, green: 0.20, blue: 0.28))
+                                    .frame(width: 46, height: 46)
+                                    .background(.white.opacity(0.97), in: Circle())
                                     .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
                             }
-                            .handTarget("select_settings", hovered: hoveredGlobalTarget)
+                            .handTarget("select_back", hovered: hoveredGlobalTarget)
+
+                            Spacer()
+
+                            HStack(spacing: 10) {
+                                PlayerSegmentPill(players: $settings.players, prefix: "select", hoveredTarget: hoveredGlobalTarget)
+                                Button(action: { SoundEngine.shared.playClick(); onOpenSettings() }) {
+                                    BundleImage.swiftUIImage(named: "ui_gear")
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 27, height: 27)
+                                        .frame(width: 46, height: 46)
+                                        .background(.white.opacity(0.97), in: Circle())
+                                        .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
+                                }
+                                .handTarget("select_settings", hovered: hoveredGlobalTarget)
+                            }
+                        }
+
+                        if isLiveCamera {
+                            Text("놀이 고르기")
+                                .font(AppFont.swiftUIFont(size: isCompactH ? 26 : 30))
+                                .foregroundStyle(Color(red: 0.137, green: 0.188, blue: 0.267))
+                                .padding(.horizontal, 24)
+                                .padding(.vertical, 6)
+                                .background(.white.opacity(0.92), in: Capsule())
+                                .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
+                        } else {
+                            Text("놀이 고르기")
+                                .font(AppFont.swiftUIFont(size: isCompactH ? 31 : 36))
+                                .foregroundStyle(Color(red: 0.137, green: 0.188, blue: 0.267))
+                                .shadow(color: .white.opacity(0.65), radius: 4, y: 1)
                         }
                     }
                     .padding(.horizontal, 20)
-                    .padding(.top, 8)
+                    .padding(.top, 10)
 
-                    Spacer(minLength: 0)
+                    Spacer(minLength: 4)
 
                     // Horizontal 4-Card Carousel with Chunky < > Arrows
-                    HStack(spacing: 10) {
+                    HStack(spacing: isCompactW ? 6 : 12) {
                         // Left Arrow (<)
-                        carouselArrowButton(direction: -1, enabled: carouselOffset > 0)
+                        carouselArrowButton(direction: -1, enabled: carouselOffset > 0, diameter: arrowSize)
 
-                        // 4 Visible Cards
-                        HStack(spacing: 12) {
+                        // 4 Visible Cards (equal width, chunky 3:4 proportions, dwell bar overlaid only on hover!)
+                        HStack(spacing: isCompactW ? 9 : 14) {
                             ForEach(visibleGames) { game in
                                 let isAirHover = hoveredGame == game
                                 let isFeat = featured == game || isAirHover
@@ -399,62 +548,83 @@ struct StageSelectView: View {
                                     featured = game
                                     onSelectGame(game)
                                 }) {
-                                    VStack(spacing: 7) {
-                                        BundleImage.swiftUIImage(named: game.cardImageName)
-                                            .resizable()
-                                            .scaledToFill()
-                                            .frame(height: 106)
-                                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    VStack(spacing: isCompactH ? 7 : 9) {
+                                        Color.clear
+                                            .frame(height: cardArtH)
+                                            .overlay(
+                                                BundleImage.swiftUIImage(named: game.cardImageName)
+                                                    .resizable()
+                                                    .scaledToFill()
+                                            )
+                                            .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
 
                                         Text(game.title)
-                                            .font(AppFont.swiftUIFont(size: 18))
-                                            .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
+                                            .font(AppFont.swiftUIFont(size: isCompactH ? 21 : 24))
+                                            .foregroundStyle(Color(red: 0.122, green: 0.161, blue: 0.216))
                                             .lineLimit(1)
                                             .minimumScaleFactor(0.72)
+                                            .padding(.top, 1)
 
-                                        HStack(spacing: 3) {
+                                        HStack(spacing: 4) {
                                             ForEach(0..<lvl, id: \.self) { _ in
                                                 BundleImage.swiftUIImage(named: "ui_fire")
                                                     .resizable()
                                                     .scaledToFit()
-                                                    .frame(width: 14, height: 14)
+                                                    .frame(width: isCompactH ? 17 : 19, height: isCompactH ? 17 : 19)
                                             }
                                             Text(game.intensityLabel(quietMode: settings.quietMode))
-                                                .font(AppFont.swiftUIFont(size: 13))
-                                                .foregroundStyle(lvl == 1 ? Color(red: 0.17, green: 0.54, blue: 0.34) : lvl == 2 ? Color(red: 0.79, green: 0.41, blue: 0.07) : Color(red: 0.84, green: 0.24, blue: 0.29))
+                                                .font(AppFont.swiftUIFont(size: isCompactH ? 15 : 16.5))
+                                                .foregroundStyle(lvl == 1 ? Color(red: 0.14, green: 0.50, blue: 0.30) : lvl == 2 ? Color(red: 0.74, green: 0.37, blue: 0.05) : Color(red: 0.80, green: 0.20, blue: 0.25))
                                         }
-                                        .padding(.horizontal, 9)
-                                        .padding(.vertical, 3.5)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 4.5)
                                         .background(
-                                            (lvl == 1 ? Color.green : lvl == 2 ? Color.orange : Color.red).opacity(0.13),
+                                            (lvl == 1 ? Color.green : lvl == 2 ? Color.orange : Color.red).opacity(0.14),
                                             in: Capsule()
                                         )
-
-                                        // 1.5초 드웰 프로그레스 바 (공중 원핸드 호버 시 차오름!)
-                                        GeometryReader { bGeo in
-                                            ZStack(alignment: .leading) {
-                                                Capsule().fill(Color.black.opacity(0.08))
-                                                Capsule()
-                                                    .fill(LinearGradient(colors: [Color(red: 0.18, green: 0.90, blue: 0.52), Color(red: 1.0, green: 0.84, blue: 0.20)], startPoint: .leading, endPoint: .trailing))
-                                                    .frame(width: isAirHover ? bGeo.size.width * dwellProgress : 0)
-                                            }
-                                        }
-                                        .frame(height: 7)
-                                        .opacity(isAirHover ? 1 : 0)
                                     }
-                                    .padding(9)
-                                    .frame(maxWidth: 180)
-                                    .background(.white.opacity(0.95), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                    .padding(.top, isCompactH ? 8 : 10)
+                                    .padding(.horizontal, isCompactH ? 8 : 10)
+                                    .padding(.bottom, isCompactH ? 12 : 14)
+                                    .frame(maxWidth: isCompactH ? 200 : 238)
+                                    .background(Color.white.opacity(0.98), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                                    .overlay(alignment: .bottom) {
+                                        if isAirHover {
+                                            // 1.5초 드웰 프로그레스 바 (공중 원핸드 호버 시에만 카드 하단 안쪽에 오버레이)
+                                            GeometryReader { bGeo in
+                                                ZStack(alignment: .leading) {
+                                                    Capsule().fill(Color.black.opacity(0.10))
+                                                    Capsule()
+                                                        .fill(LinearGradient(colors: [Color(red: 0.18, green: 0.90, blue: 0.52), Color(red: 1.0, green: 0.84, blue: 0.20)], startPoint: .leading, endPoint: .trailing))
+                                                        .frame(width: bGeo.size.width * dwellProgress)
+                                                }
+                                            }
+                                            .frame(height: 6)
+                                            .padding(.horizontal, 14)
+                                            .padding(.bottom, 5)
+                                        }
+                                    }
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                            .stroke(isFeat ? Color(red: 1.0, green: 0.85, blue: 0.30) : .white, lineWidth: isAirHover ? 5 : 3.5)
+                                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                            .stroke(
+                                                isFeat ? Color(red: 1.0, green: 0.835, blue: 0.188) : Color.white,
+                                                lineWidth: isAirHover ? 5.5 : (isFeat ? 4.5 : 2.5)
+                                            )
                                     )
-                                    .shadow(color: isFeat ? Color.yellow.opacity(0.40) : .black.opacity(0.16), radius: 14, y: 6)
-                                    .scaleEffect(isAirHover ? 1.06 : 1.0)
+                                    .shadow(
+                                        color: isFeat
+                                            ? Color(red: 1.0, green: 0.78, blue: 0.08).opacity(0.55)
+                                            : Color(red: 0.12, green: 0.20, blue: 0.34).opacity(0.13),
+                                        radius: isFeat ? 18 : 14,
+                                        y: isFeat ? 8 : 6
+                                    )
+                                    .scaleEffect(isAirHover ? 1.07 : (isFeat ? 1.045 : 1.0))
                                     .offset(y: floatCard ? -4 : 0)
                                     .animation(.spring(response: 0.26, dampingFraction: 0.72), value: isAirHover)
+                                    .animation(.spring(response: 0.28, dampingFraction: 0.78), value: isFeat)
                                 }
                                 .buttonStyle(.plain)
+                                .zIndex(isAirHover ? 3 : (isFeat ? 2 : 1))
                                 .background(
                                     GeometryReader { g in
                                         Color.clear.preference(
@@ -482,9 +652,9 @@ struct StageSelectView: View {
                         )
 
                         // Right Arrow (>)
-                        carouselArrowButton(direction: 1, enabled: carouselOffset < maxOffset)
+                        carouselArrowButton(direction: 1, enabled: carouselOffset < maxOffset, diameter: arrowSize)
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, isCompactW ? 4 : 14)
 
                     // Pagination Dots (offsets 0...maxOffset)
                     HStack(spacing: 8) {
@@ -498,50 +668,22 @@ struct StageSelectView: View {
                                 }
                             }) {
                                 Capsule()
-                                    .fill(carouselOffset == page ? Color(red: 1.0, green: 0.85, blue: 0.25) : Color.white.opacity(0.72))
+                                    .fill(carouselOffset == page ? Color(red: 1.0, green: 0.82, blue: 0.16) : Color.white.opacity(0.82))
                                     .frame(width: carouselOffset == page ? 26 : 10, height: 10)
                                     .overlay(
-                                        Capsule().stroke(Color.black.opacity(0.15), lineWidth: 1)
+                                        Capsule().stroke(Color.black.opacity(0.10), lineWidth: 1)
                                     )
-                                    .shadow(color: .black.opacity(0.14), radius: 3, y: 1)
+                                    .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.vertical, 3)
-                    .padding(.horizontal, 12)
-                    .background(Color.black.opacity(0.22), in: Capsule())
-
-                    Spacer(minLength: 0)
-
-                    HStack(spacing: 5) {
-                        BundleImage.swiftUIImage(named: "ui_hand")
-                            .resizable().scaledToFit().frame(width: 17, height: 17)
-                        Text("한 손을 카드에 1.5초 올리거나 ◀ ▶ 에 0.8초 올려 넘겨요! ·")
-                            .font(AppFont.swiftUIFont(size: 13.5))
-                            .foregroundStyle(Color(red: 0.14, green: 0.26, blue: 0.30))
-                        BundleImage.swiftUIImage(named: settings.quietMode ? "ui_leaf" : "ui_fire")
-                            .resizable().scaledToFit().frame(width: 16, height: 16)
-                        Text(settings.quietMode ? "층간소음 모드 ON" : "활기찬 모드")
-                            .font(AppFont.swiftUIFont(size: 13.5))
-                            .foregroundStyle(Color(red: 0.14, green: 0.26, blue: 0.30))
-                    }
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .padding(.horizontal, 14)
                     .padding(.vertical, 5)
-                    .background(.white.opacity(0.86), in: Capsule())
-                    .padding(.bottom, 6)
-                }
+                    .padding(.horizontal, 14)
+                    .background(Color.black.opacity(isLiveCamera ? 0.24 : 0.12), in: Capsule())
 
-                // Bottom-right peeking mascots
-                HStack(spacing: -14) {
-                    BundleImage.swiftUIImage(named: "momo_head").resizable().scaledToFit().frame(width: 56)
-                    BundleImage.swiftUIImage(named: "popo_head").resizable().scaledToFit().frame(width: 60)
+                    Spacer(minLength: 10)
                 }
-                .padding(.trailing, 12)
-                .offset(y: 10)
-                .allowsHitTesting(false)
 
                 // Single Dominant Hand Air Cursor + Dwell Ring Overlay (hidden when modal or top-bar global cursor is active)
                 if camera.airCursor.active && camera.isUsingCamera && !settings.devMode && !modalActive && hoveredGlobalTarget == nil {
@@ -617,7 +759,7 @@ struct StageSelectView: View {
     }
 
     @ViewBuilder
-    private func carouselArrowButton(direction: Int, enabled: Bool) -> some View {
+    private func carouselArrowButton(direction: Int, enabled: Bool, diameter: CGFloat = 52) -> some View {
         let isHovered = (hoveredArrow == direction) && enabled
         Button(action: {
             if enabled { slideCarousel(by: direction) }
@@ -625,7 +767,7 @@ struct StageSelectView: View {
             ZStack {
                 Circle()
                     .fill(enabled ? Color.white.opacity(0.95) : Color.white.opacity(0.45))
-                    .frame(width: 52, height: 52)
+                    .frame(width: diameter, height: diameter)
                     .overlay(
                         Circle().stroke(isHovered ? Color(red: 1.0, green: 0.84, blue: 0.20) : Color.white, lineWidth: isHovered ? 4 : 2.5)
                     )
@@ -636,11 +778,11 @@ struct StageSelectView: View {
                         .trim(from: 0, to: dwellProgress)
                         .stroke(Color(red: 0.13, green: 1.0, blue: 0.53), style: StrokeStyle(lineWidth: 5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                        .frame(width: 58, height: 58)
+                        .frame(width: diameter + 6, height: diameter + 6)
                 }
 
                 Image(systemName: direction < 0 ? "chevron.left" : "chevron.right")
-                    .font(.system(size: 22, weight: .black))
+                    .font(.system(size: diameter * 0.42, weight: .black))
                     .foregroundStyle(enabled ? Color(red: 0.16, green: 0.22, blue: 0.30) : Color.gray.opacity(0.45))
             }
             .scaleEffect(isHovered ? 1.14 : 1.0)
@@ -782,129 +924,136 @@ struct SettingsModalView: View {
     var hoveredGlobalTarget: String? = nil
     let onClose: () -> Void
 
+    private let trackColor = Color(red: 0.902, green: 0.922, blue: 0.945)
+
     var body: some View {
         ZStack {
-            Color.black.opacity(0.32).ignoresSafeArea()
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color(red: 0.96, green: 0.985, blue: 1.0).opacity(0.42))
+                .ignoresSafeArea()
                 .onTapGesture { SoundEngine.shared.playClick(); onClose() }
 
-            ZStack(alignment: .bottomTrailing) {
-                VStack(spacing: 0) {
-                    HStack {
-                        Color.clear.frame(width: 38, height: 38)
-                        Spacer()
-                        Text("설정")
-                            .font(AppFont.swiftUIFont(size: 25))
-                            .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
-                        Spacer()
-                        Button(action: { SoundEngine.shared.playClick(); onClose() }) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 16, weight: .heavy))
-                                .foregroundStyle(.gray)
+            VStack(spacing: 0) {
+                HStack {
+                    Color.clear.frame(width: 40, height: 40)
+                    Spacer()
+                    Text("설정")
+                        .font(AppFont.swiftUIFont(size: 28))
+                        .foregroundStyle(Color(red: 0.09, green: 0.12, blue: 0.18))
+                    Spacer()
+                    Button(action: { SoundEngine.shared.playClick(); onClose() }) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 17, weight: .heavy))
+                            .foregroundStyle(Color(red: 0.44, green: 0.49, blue: 0.56))
+                            .frame(width: 40, height: 40)
+                            .background(trackColor, in: Circle())
+                    }
+                    .handTarget("set_close", hovered: hoveredGlobalTarget)
+                }
+                .padding(.bottom, 6)
+
+                // Row 1: Players (Hand + Touch)
+                settingRow(asset: "momo_head", title: "플레이 인원") {
+                    HStack(spacing: 4) {
+                        pillOpt("1인", active: settings.players == 1, id: "set_1p", minWidth: 74) { settings.players = 1 }
+                        pillOpt("2인", active: settings.players == 2, id: "set_2p", minWidth: 74) { settings.players = 2 }
+                    }
+                    .padding(4)
+                    .background(trackColor, in: Capsule())
+                }
+                softDivider
+
+                // Row 2: Quiet Mode (Hand + Touch)
+                settingRow(asset: "ui_leaf", title: "층간소음 모드") {
+                    togglePill(isOn: settings.quietMode, id: "set_quiet") { settings.quietMode.toggle() }
+                }
+                softDivider
+
+                // Row 3: Play Speed (Hand + Touch)
+                settingRow(asset: "ui_timer", title: "놀이 속도") {
+                    HStack(spacing: 3) {
+                        ForEach(PlaySpeed.allCases, id: \.rawValue) { sp in
+                            pillOpt(sp.label, active: settings.speedRaw == sp.rawValue, id: "set_\(sp.rawValue)") {
+                                settings.speedRaw = sp.rawValue
+                            }
+                        }
+                    }
+                    .padding(4)
+                    .background(trackColor, in: Capsule())
+                }
+                softDivider
+
+                // Row 4: Sound (Hand -/+ Volume)
+                settingRow(asset: "ui_speaker", title: "소리") {
+                    HStack(spacing: 10) {
+                        Button(action: {
+                            settings.volume = max(0, settings.volume - 0.2)
+                            SoundEngine.shared.volume = Float(settings.volume)
+                            SoundEngine.shared.playClick()
+                        }) {
+                            Text("−")
+                                .font(.system(size: 20, weight: .black))
+                                .foregroundStyle(Color(red: 0.18, green: 0.24, blue: 0.34))
                                 .frame(width: 38, height: 38)
-                                .background(Color(white: 0.93), in: Circle())
+                                .background(trackColor, in: Circle())
                         }
-                        .handTarget("set_close", hovered: hoveredGlobalTarget)
-                    }
-                    .padding(.bottom, 10)
+                        .handTarget("set_vol_down", hovered: hoveredGlobalTarget)
 
-                    // Row 1: Players (Hand + Touch)
-                    settingRow(asset: "momo_head", title: "플레이 인원") {
-                        HStack(spacing: 6) {
-                            pillOpt("1인", active: settings.players == 1, id: "set_1p") { settings.players = 1 }
-                            pillOpt("2인", active: settings.players == 2, id: "set_2p") { settings.players = 2 }
+                        Text("\(Int(round(settings.volume * 100)))%")
+                            .font(AppFont.swiftUIFont(size: 17.5))
+                            .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.22))
+                            .frame(width: 50)
+
+                        Button(action: {
+                            settings.volume = min(1, settings.volume + 0.2)
+                            SoundEngine.shared.volume = Float(settings.volume)
+                            SoundEngine.shared.playClick()
+                        }) {
+                            Text("+")
+                                .font(.system(size: 20, weight: .black))
+                                .foregroundStyle(Color(red: 0.18, green: 0.24, blue: 0.34))
+                                .frame(width: 38, height: 38)
+                                .background(trackColor, in: Circle())
                         }
+                        .handTarget("set_vol_up", hovered: hoveredGlobalTarget)
                     }
-                    Divider()
-
-                    // Row 2: Quiet Mode (Hand + Touch)
-                    settingRow(asset: "ui_leaf", title: "층간소음 모드") {
-                        togglePill(isOn: settings.quietMode, id: "set_quiet") { settings.quietMode.toggle() }
-                    }
-                    Divider()
-
-                    // Row 3: Play Speed (Hand + Touch)
-                    settingRow(asset: "ui_timer", title: "놀이 속도") {
-                        HStack(spacing: 5) {
-                            ForEach(PlaySpeed.allCases, id: \.rawValue) { sp in
-                                pillOpt(sp.label, active: settings.speedRaw == sp.rawValue, id: "set_\(sp.rawValue)") {
-                                    settings.speedRaw = sp.rawValue
-                                }
-                            }
-                        }
-                    }
-                    Divider()
-
-                    // Row 4: Sound (Hand -/+ Volume)
-                    settingRow(asset: "ui_speaker", title: "소리") {
-                        HStack(spacing: 8) {
-                            Button(action: {
-                                settings.volume = max(0, settings.volume - 0.2)
-                                SoundEngine.shared.volume = Float(settings.volume)
-                                SoundEngine.shared.playClick()
-                            }) {
-                                Text("−")
-                                    .font(.system(size: 18, weight: .black))
-                                    .foregroundStyle(Color(red: 0.2, green: 0.26, blue: 0.35))
-                                    .frame(width: 34, height: 34)
-                                    .background(Color(white: 0.94), in: Circle())
-                            }
-                            .handTarget("set_vol_down", hovered: hoveredGlobalTarget)
-
-                            Text("\(Int(round(settings.volume * 100)))%")
-                                .font(AppFont.swiftUIFont(size: 15.5))
-                                .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
-                                .frame(width: 44)
-
-                            Button(action: {
-                                settings.volume = min(1, settings.volume + 0.2)
-                                SoundEngine.shared.volume = Float(settings.volume)
-                                SoundEngine.shared.playClick()
-                            }) {
-                                Text("+")
-                                    .font(.system(size: 18, weight: .black))
-                                    .foregroundStyle(Color(red: 0.2, green: 0.26, blue: 0.35))
-                                    .frame(width: 34, height: 34)
-                                    .background(Color(white: 0.94), in: Circle())
-                            }
-                            .handTarget("set_vol_up", hovered: hoveredGlobalTarget)
-                        }
-                    }
-                    #if DEBUG
-                    Divider()
-
-                    // Row 5: Developer Mode (touch only: the "debug_" id matches no air-cursor prefix, so a waving child can't flip it)
-                    settingRow(asset: "ui_gear", title: "개발자 모드 (터치 테스트)") {
-                        togglePill(isOn: settings.devMode, id: "debug_dev") { settings.devMode.toggle() }
-                    }
-                    #endif
                 }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 18)
-                .frame(maxWidth: 540)
-                .background(.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-                .shadow(color: .black.opacity(0.2), radius: 24, y: 10)
+                #if DEBUG
+                softDivider
 
-                // Peeking 3D mascots at bottom-right
-                HStack(spacing: -12) {
-                    BundleImage.swiftUIImage(named: "momo_head").resizable().scaledToFit().frame(width: 56)
-                    BundleImage.swiftUIImage(named: "popo_head").resizable().scaledToFit().frame(width: 60)
+                // Row 5: Developer Mode (touch only: the "debug_" id matches no air-cursor prefix, so a waving child can't flip it)
+                settingRow(asset: "ui_gear", title: "개발자 모드 (터치 테스트)") {
+                    togglePill(isOn: settings.devMode, id: "debug_dev") { settings.devMode.toggle() }
                 }
-                .offset(x: 10, y: 18)
-                .allowsHitTesting(false)
+                #endif
             }
+            .padding(.horizontal, 26)
+            .padding(.vertical, 14)
+            .frame(maxWidth: 496)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .shadow(color: Color(red: 0.12, green: 0.22, blue: 0.36).opacity(0.16), radius: 32, y: 12)
         }
     }
 
-    private func pillOpt(_ title: String, active: Bool, id: String, action: @escaping () -> Void) -> some View {
+    private var softDivider: some View {
+        Rectangle()
+            .fill(Color(red: 0.92, green: 0.935, blue: 0.96))
+            .frame(height: 1)
+    }
+
+    private func pillOpt(_ title: String, active: Bool, id: String, minWidth: CGFloat? = nil, action: @escaping () -> Void) -> some View {
         Button(action: { SoundEngine.shared.playClick(); action() }) {
             Text(title)
-                .font(AppFont.swiftUIFont(size: 14.5))
+                .font(AppFont.swiftUIFont(size: 16))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
-                .foregroundStyle(active ? .white : Color(red: 0.35, green: 0.42, blue: 0.52))
-                .padding(.horizontal, 13)
-                .padding(.vertical, 8)
-                .background(active ? Color(red: 0.26, green: 0.77, blue: 0.86) : Color(white: 0.94), in: Capsule())
+                .foregroundStyle(active ? .white : Color(red: 0.31, green: 0.37, blue: 0.46))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 7.5)
+                .frame(minWidth: minWidth)
+                .background(active ? Color(red: 0.259, green: 0.753, blue: 0.863) : Color.clear, in: Capsule())
+                .shadow(color: active ? Color(red: 0.259, green: 0.753, blue: 0.863).opacity(0.32) : .clear, radius: 6, y: 2)
         }
         .buttonStyle(.plain)
         .handTarget(id, hovered: hoveredGlobalTarget)
@@ -913,11 +1062,14 @@ struct SettingsModalView: View {
     private func togglePill(isOn: Bool, id: String, action: @escaping () -> Void) -> some View {
         Button(action: { SoundEngine.shared.playClick(); action() }) {
             HStack(spacing: 6) {
-                Circle().fill(.white).frame(width: 24, height: 24)
+                Circle()
+                    .fill(.white)
+                    .frame(width: 28, height: 28)
+                    .shadow(color: .black.opacity(0.16), radius: 3, y: 1)
             }
-            .frame(width: 56, height: 32, alignment: isOn ? .trailing : .leading)
+            .frame(width: 62, height: 36, alignment: isOn ? .trailing : .leading)
             .padding(.horizontal, 4)
-            .background(isOn ? Color.green : Color(white: 0.85), in: Capsule())
+            .background(isOn ? Color(red: 0.204, green: 0.780, blue: 0.349) : Color(red: 0.84, green: 0.87, blue: 0.91), in: Capsule())
             .animation(.easeOut(duration: 0.18), value: isOn)
         }
         .buttonStyle(.plain)
@@ -926,22 +1078,22 @@ struct SettingsModalView: View {
 
     private func settingRow<Content: View>(asset: String, title: String, @ViewBuilder trailing: () -> Content) -> some View {
         HStack {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 BundleImage.swiftUIImage(named: asset)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 22, height: 22)
-                    .frame(width: 32, height: 32)
-                    .background(Color(white: 0.94), in: Circle())
+                    .frame(width: 26, height: 26)
+                    .frame(width: 38, height: 38)
+                    .background(trackColor, in: Circle())
                 Text(title)
-                    .font(AppFont.swiftUIFont(size: 16.5))
+                    .font(AppFont.swiftUIFont(size: 18.5))
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
-                    .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
+                    .foregroundStyle(Color(red: 0.11, green: 0.145, blue: 0.20))
             }
-            Spacer()
+            Spacer(minLength: 12)
             trailing()
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 7.5)
     }
 }

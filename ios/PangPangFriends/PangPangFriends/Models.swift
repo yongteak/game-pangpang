@@ -66,7 +66,7 @@ enum GameType: String, CaseIterable, Identifiable {
         switch self {
         case .animal: return "전신 포즈"
         case .jungle: return "전신 모험"
-        case .mole: return "손·발 터치"
+        case .mole: return "손/발 터치"
         case .balance: return "전신 균형"
         case .wall: return quietMode ? "전신 포즈" : "전신 벽뚫기"
         default:

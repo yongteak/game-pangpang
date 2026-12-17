@@ -631,6 +631,68 @@ struct StrokedJuaText: View {
     }
 }
 
+// MARK: - Inline 3D Clay Icon Helpers (replaces OS emojis with bundled RGBA assets)
+private enum ClayIconMapper {
+    static let leadingMap: [(String, String)] = [
+        ("🔥", "ui_fire"), ("✨", "ui_sparkle"), ("💖", "ui_heart"), ("🌈", "ui_rainbow"),
+        ("👑", "fx_crown_gold"), ("⭐", "ui_star"), ("✋", "ui_hand"), ("⏱️", "ui_timer"),
+        ("🌿", "ui_leaf"), ("🛠️", "ui_gear"), ("🐹", "mole_cute"), ("🪵", "log_bridge"),
+        ("🦩", "animal_flamingo"), ("🏃", "pose_run"), ("🌴", "jungle_vine"), ("🎉", "ui_sparkle"),
+    ]
+
+    static func splitLeading(_ raw: String) -> (asset: String?, text: String) {
+        var cleaned = raw.trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: " · ", with: " | ")
+            .replacingOccurrences(of: "·", with: "/")
+        for (emoji, asset) in leadingMap where cleaned.hasPrefix(emoji) {
+            cleaned.removeFirst(emoji.count)
+            if emoji == "🎉" && cleaned.hasSuffix("🎉") {
+                cleaned.removeLast()
+            }
+            return (asset, cleaned.trimmingCharacters(in: .whitespaces))
+        }
+        return (nil, cleaned)
+    }
+}
+
+private struct ViewfinderBracketsView: View {
+    var darkStroke: Bool = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let m: CGFloat = 18
+            let topY: CGFloat = 62
+            let botY: CGFloat = geo.size.height - 14
+            let ln: CGFloat = 24
+            let w = geo.size.width
+            Path { p in
+                // Top-left (positioned below top bar so it never crowds the close button)
+                p.move(to: CGPoint(x: m, y: topY + ln))
+                p.addLine(to: CGPoint(x: m, y: topY))
+                p.addLine(to: CGPoint(x: m + ln, y: topY))
+                // Top-right (positioned below top bar so it never crowds the skip button)
+                p.move(to: CGPoint(x: w - m - ln, y: topY))
+                p.addLine(to: CGPoint(x: w - m, y: topY))
+                p.addLine(to: CGPoint(x: w - m, y: topY + ln))
+                // Bottom-left
+                p.move(to: CGPoint(x: m, y: botY - ln))
+                p.addLine(to: CGPoint(x: m, y: botY))
+                p.addLine(to: CGPoint(x: m + ln, y: botY))
+                // Bottom-right
+                p.move(to: CGPoint(x: w - m - ln, y: botY))
+                p.addLine(to: CGPoint(x: w - m, y: botY))
+                p.addLine(to: CGPoint(x: w - m, y: botY - ln))
+            }
+            .stroke(
+                darkStroke ? Color(red: 0.14, green: 0.24, blue: 0.38).opacity(0.24) : Color.white.opacity(0.76),
+                style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round)
+            )
+            .shadow(color: darkStroke ? .clear : .black.opacity(0.28), radius: 2, y: 1)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 // MARK: - 3. Ready Check & 3-2-1 Countdown Overlay
 struct ReadyOverlayView: View {
     @ObservedObject var settings: AppSettings
@@ -642,8 +704,11 @@ struct ReadyOverlayView: View {
     let onBack: () -> Void
     let onSkip: () -> Void
 
+    @State private var countdownArc: CGFloat = 1.0
+
     var body: some View {
         ZStack {
+            ViewfinderBracketsView(darkStroke: !camera.isUsingCamera)
             // Live detected hand tracking rings during Ready Check (only genuinely tracked hands!)
             GeometryReader { geo in
                 ForEach(camera.players) { p in
@@ -665,36 +730,51 @@ struct ReadyOverlayView: View {
             }
             .allowsHitTesting(false)
 
-            // Evenly spaced AR Capsules for 1P or 2P (left == center == right gap, OK-only badge)
+            // Spaced AR Player Zones for 1P or 2P (preserves P1 mint / P2 coral identity when ready + leaves clean center lane for countdown)
             GeometryReader { geo in
-                let capW = min(220, geo.size.width * (settings.players == 1 ? 0.30 : 0.26))
-                let capH = min(320, geo.size.height * 0.68)
+                let capW = min(210, geo.size.width * (settings.players == 1 ? 0.30 : 0.24))
+                let capH = min(300, geo.size.height * 0.62)
+                let cornerR: CGFloat = 42
                 HStack(spacing: 0) {
-                    Spacer(minLength: 0)
+                    if settings.players == 1 { Spacer(minLength: 0) }
                     ForEach(0..<settings.players, id: \.self) { idx in
+                        if idx == 1 { Spacer(minLength: 20) }
                         let isOk = readyHold[idx] >= 1.0
-                        let baseCol = idx == 0 ? Color(red: 0.36, green: 0.90, blue: 0.85) : Color(red: 1.0, green: 0.54, blue: 0.58)
-                        let strokeCol = isOk ? Color(red: 0.133, green: 1.0, blue: 0.533) : baseCol
+                        let baseCol = idx == 0 ? Color(red: 0.32, green: 0.89, blue: 0.84) : Color(red: 1.0, green: 0.51, blue: 0.48)
+                        let pillBg = idx == 0 ? Color(red: 0.84, green: 0.98, blue: 0.96) : Color(red: 1.0, green: 0.89, blue: 0.87)
+                        let pillInk = idx == 0 ? Color(red: 0.10, green: 0.20, blue: 0.19) : Color(red: 0.24, green: 0.13, blue: 0.12)
                         ZStack {
-                            Capsule()
-                                .fill(isOk ? Color(red: 0.133, green: 1.0, blue: 0.533).opacity(0.16) : Color.white.opacity(0.08))
+                            RoundedRectangle(cornerRadius: cornerR, style: .continuous)
+                                .fill(isOk ? baseCol.opacity(0.14) : Color.white.opacity(0.08))
                                 .overlay(
-                                    Capsule()
-                                        .stroke(strokeCol, style: StrokeStyle(lineWidth: isOk ? 7 : 4, dash: isOk ? [] : [10, 8]))
+                                    RoundedRectangle(cornerRadius: cornerR, style: .continuous)
+                                        .stroke(
+                                            baseCol.opacity(isOk ? 1.0 : 0.88),
+                                            style: StrokeStyle(lineWidth: isOk ? 5.5 : 3.8, dash: isOk ? [] : [10, 8])
+                                        )
                                 )
-                                .shadow(color: isOk ? strokeCol.opacity(0.45) : .clear, radius: 14)
+                                .shadow(color: isOk ? baseCol.opacity(0.55) : .clear, radius: 14)
                                 .frame(width: capW, height: capH)
 
                             VStack {
                                 if isOk {
-                                    Text("✓ OK!")
-                                        .font(AppFont.swiftUIFont(size: 17))
-                                        .foregroundStyle(Color(red: 0.024, green: 0.306, blue: 0.231))
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 6)
-                                        .background(Color(red: 0.133, green: 1.0, blue: 0.533), in: Capsule())
-                                        .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
-                                        .offset(y: -14)
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 10.5, weight: .black))
+                                            .foregroundStyle(.white)
+                                            .frame(width: 20, height: 20)
+                                            .background(Color(red: 0.18, green: 0.77, blue: 0.42), in: Circle())
+                                        Text("P\(idx + 1) OK!")
+                                            .font(AppFont.swiftUIFont(size: 17))
+                                            .foregroundStyle(pillInk)
+                                    }
+                                    .padding(.leading, 8)
+                                    .padding(.trailing, 14)
+                                    .padding(.vertical, 5)
+                                    .background(pillBg.opacity(0.96), in: Capsule())
+                                    .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 1.5))
+                                    .shadow(color: .black.opacity(0.14), radius: 6, y: 2)
+                                    .offset(y: -15)
                                 }
                                 Spacer()
                                 BundleImage.swiftUIImage(named: idx == 0 ? "momo_head" : "popo_head")
@@ -703,122 +783,166 @@ struct ReadyOverlayView: View {
                             }
                             .frame(height: capH)
                         }
-                        Spacer(minLength: 0)
                     }
+                    if settings.players == 1 { Spacer(minLength: 0) }
                 }
+                .padding(.horizontal, settings.players == 2 ? geo.size.width * 0.10 : 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                .offset(y: 22)
+                .offset(y: 26)
             }
 
-            // Top bar + Banner
+            // Top bar + inline centered Banner (keeps banner clear of 1P/2P OK! badges on compact landscape!)
             VStack {
-                HStack {
-                    Button(action: { SoundEngine.shared.playClick(); onBack() }) {
-                        Text("✕")
-                            .font(.system(size: 16, weight: .heavy))
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(Color.black.opacity(0.55), in: Circle())
-                    }
-                    .handTarget("ready_back", hovered: hoveredGlobalTarget)
-                    HStack(spacing: 6) {
-                        if camera.isUsingCamera {
-                            Circle().fill(.red).frame(width: 8, height: 8)
-                            Text("LIVE · \(settings.players)P")
-                                .font(.system(size: 13, weight: .heavy))
+                ZStack {
+                    HStack {
+                        Button(action: { SoundEngine.shared.playClick(); onBack() }) {
+                            Text("✕")
+                                .font(.system(size: 16, weight: .heavy))
                                 .foregroundStyle(.white)
-                        } else {
-                            BundleImage.swiftUIImage(named: "ui_gear")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 15, height: 15)
-                            Text("DEV · \(settings.players)P")
-                                .font(.system(size: 13, weight: .heavy))
-                                .foregroundStyle(.white)
+                                .frame(width: 40, height: 40)
+                                .background(Color.black.opacity(0.55), in: Circle())
                         }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Color.black.opacity(0.62), in: Capsule())
-
-                    Spacer()
-
-                    Button(action: { SoundEngine.shared.playClick(); onSkip() }) {
+                        .handTarget("ready_back", hovered: hoveredGlobalTarget)
                         HStack(spacing: 6) {
-                            Text("바로 시작")
-                                .font(AppFont.swiftUIFont(size: 15))
-                                .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
-                            BundleImage.swiftUIImage(named: "ui_play")
-                                .resizable().scaledToFit().frame(width: 16, height: 16)
+                            if camera.isUsingCamera {
+                                Circle().fill(.red).frame(width: 8, height: 8)
+                                Text("LIVE | \(settings.players)P")
+                                    .font(.system(size: 13, weight: .heavy))
+                                    .foregroundStyle(.white)
+                            } else {
+                                BundleImage.swiftUIImage(named: "ui_gear")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 15, height: 15)
+                                Text("DEV | \(settings.players)P")
+                                    .font(.system(size: 13, weight: .heavy))
+                                    .foregroundStyle(.white)
+                            }
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(.white.opacity(0.95), in: Capsule())
-                        .shadow(color: .black.opacity(0.10), radius: 8, y: 3)
-                    }
-                    .handTarget("ready_skip", hovered: hoveredGlobalTarget)
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 10)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(Color.black.opacity(0.62), in: Capsule())
 
-                Text(isCountdown ? "준비 완료! 곧 시작해요!" : (settings.players == 2 ? "모모·포포 자리에 서서 만세! 해주세요" : "모모 자리에 서서 만세! 해주세요"))
-                    .font(AppFont.swiftUIFont(size: 20))
-                    .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 10)
-                    .background(.white.opacity(0.96), in: Capsule())
-                    .shadow(color: Color(red: 0.10, green: 0.15, blue: 0.24).opacity(0.18), radius: 12, y: 5)
+                        Spacer()
+
+                        Button(action: { SoundEngine.shared.playClick(); onSkip() }) {
+                            HStack(spacing: 6) {
+                                Text("바로 시작")
+                                    .font(AppFont.swiftUIFont(size: 15))
+                                    .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
+                                BundleImage.swiftUIImage(named: "ui_play")
+                                    .resizable().scaledToFit().frame(width: 16, height: 16)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(.white.opacity(0.95), in: Capsule())
+                            .shadow(color: .black.opacity(0.10), radius: 8, y: 3)
+                        }
+                        .handTarget("ready_skip", hovered: hoveredGlobalTarget)
+                    }
+
+                    Text(isCountdown ? "준비 완료! 곧 시작해요!" : (settings.players == 2 ? "모모와 포포 자리에 서서 만세! 해주세요" : "모모 자리에 서서 만세! 해주세요"))
+                        .font(AppFont.swiftUIFont(size: 18))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 9)
+                        .background(.white.opacity(0.96), in: Capsule())
+                        .shadow(color: Color(red: 0.10, green: 0.15, blue: 0.24).opacity(0.18), radius: 12, y: 5)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
 
                 Spacer()
 
-                Text(camera.statusText)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 5)
-                    .background(Color.black.opacity(0.55), in: Capsule())
-                    .padding(.bottom, 8)
+                let parsedStatus = ClayIconMapper.splitLeading(camera.statusText)
+                HStack(spacing: 5) {
+                    if let asset = parsedStatus.asset {
+                        BundleImage.swiftUIImage(named: asset)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 14, height: 14)
+                    }
+                    Text(parsedStatus.text)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 5)
+                .background(Color.black.opacity(0.55), in: Capsule())
+                .padding(.bottom, 8)
             }
 
             if isCountdown {
                 ZStack {
                     Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [
-                                    Color(red: 1.0, green: 0.91, blue: 0.47).opacity(0.34),
-                                    Color(red: 1.0, green: 0.77, blue: 0.0).opacity(0.10),
-                                ],
-                                center: .center,
-                                startRadius: 8,
-                                endRadius: 96
-                            )
+                        .fill(.ultraThinMaterial)
+                        .opacity(0.55)
+                        .overlay(
+                            Circle()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [
+                                            Color(red: 1.0, green: 0.94, blue: 0.62).opacity(0.22),
+                                            Color(red: 1.0, green: 0.80, blue: 0.10).opacity(0.06),
+                                        ],
+                                        center: .center,
+                                        startRadius: 6,
+                                        endRadius: 72
+                                    )
+                                )
                         )
                         .overlay(
                             Circle()
-                                .stroke(Color(red: 1.0, green: 0.831, blue: 0.231), lineWidth: 13)
+                                .stroke(
+                                    camera.isUsingCamera ? Color.white.opacity(0.36) : Color.black.opacity(0.08),
+                                    lineWidth: 10
+                                )
                         )
                         .overlay(
                             Circle()
-                                .inset(by: 8)
-                                .stroke(Color.white.opacity(0.50), lineWidth: 2.5)
+                                .trim(from: 0, to: countdownArc)
+                                .stroke(
+                                    LinearGradient(
+                                        colors: [Color(red: 1.0, green: 0.88, blue: 0.30), Color(red: 1.0, green: 0.64, blue: 0.06)],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    ),
+                                    style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                                )
+                                .rotationEffect(.degrees(-90))
                         )
-                        .frame(width: 196, height: 196)
-                        .shadow(color: Color(red: 1.0, green: 0.831, blue: 0.231).opacity(0.82), radius: 30)
+                        .overlay(
+                            Circle()
+                                .inset(by: 6.5)
+                                .stroke(Color.white.opacity(0.52), lineWidth: 1.6)
+                        )
+                        .frame(width: 146, height: 146)
+                        .shadow(color: Color(red: 1.0, green: 0.80, blue: 0.16).opacity(0.52), radius: 22)
 
                     StrokedJuaText(
                         text: "\(countdownVal)",
-                        size: 112,
-                        fillColor: Color(red: 1.0, green: 0.894, blue: 0.369),
-                        strokeColor: Color(red: 0.761, green: 0.420, blue: 0.0),
-                        strokeWidth: 4.0,
-                        shadowColor: Color(red: 0.627, green: 0.345, blue: 0.0).opacity(0.62),
-                        shadowRadius: 12,
-                        shadowY: 6
+                        size: 86,
+                        fillColor: Color(red: 1.0, green: 0.894, blue: 0.35),
+                        strokeColor: Color(red: 0.78, green: 0.44, blue: 0.0),
+                        strokeWidth: 3.2,
+                        shadowColor: Color(red: 0.64, green: 0.34, blue: 0.0).opacity(0.52),
+                        shadowRadius: 8,
+                        shadowY: 4
                     )
                 }
-                .offset(y: 16)
+                .offset(y: 22)
+                .onAppear { restartCountdownArc() }
+                .onChange(of: countdownVal) { _, _ in restartCountdownArc() }
             }
+        }
+    }
+
+    private func restartCountdownArc() {
+        countdownArc = 1.0
+        withAnimation(.linear(duration: 0.85)) {
+            countdownArc = 0.0
         }
     }
 }
@@ -844,60 +968,75 @@ struct InGameHUDView: View {
                     BundleImage.swiftUIImage(named: "ui_pause")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 24, height: 24)
-                        .frame(width: 46, height: 46)
+                        .frame(width: 28, height: 28)
+                        .frame(width: 54, height: 54)
                         .background(.ultraThinMaterial, in: Circle())
-                        .overlay(Circle().stroke(.white.opacity(0.75), lineWidth: 2))
+                        .background(Color.black.opacity(0.16), in: Circle())
+                        .overlay(Circle().stroke(.white.opacity(0.88), lineWidth: 2.2))
+                        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
                 }
 
                 Spacer()
 
                 // Hide redundant top-center progress dots in games with dedicated visual progress UI (.animal, .jungle, .wall)
                 if gameType != .animal && gameType != .jungle && gameType != .wall {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 9) {
                         ForEach(0..<max(1, progressTotal), id: \.self) { i in
                             Circle()
-                                .fill(i < progressDone ? Color.white : Color.white.opacity(0.36))
-                                .frame(width: 10, height: 10)
+                                .fill(i < progressDone ? Color.white : Color.white.opacity(0.42))
+                                .frame(width: 12, height: 12)
+                                .shadow(color: i < progressDone ? .white.opacity(0.65) : .clear, radius: 3)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(Color.black.opacity(0.35), in: Capsule())
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .background(Color(red: 0.22, green: 0.26, blue: 0.32).opacity(0.32), in: Capsule())
+                    .overlay(Capsule().stroke(.white.opacity(0.42), lineWidth: 1.5))
+                    .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
                 }
 
                 Spacer()
 
-                HStack(spacing: 7) {
+                HStack(spacing: 8) {
                     BundleImage.swiftUIImage(named: "ui_star")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 24, height: 24)
+                        .frame(width: 30, height: 30)
                         .shadow(color: Color.orange.opacity(0.35), radius: 2, y: 1)
                     Text("\(score)")
-                        .font(AppFont.swiftUIFont(size: 25))
-                        .foregroundStyle(Color(red: 0.118, green: 0.227, blue: 0.373))
+                        .font(AppFont.swiftUIFont(size: 30))
+                        .foregroundStyle(Color(red: 0.42, green: 0.25, blue: 0.12))
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 7)
-                .background(Color(red: 1.0, green: 0.992, blue: 0.961).opacity(0.96), in: Capsule())
-                .overlay(Capsule().stroke(.white.opacity(0.95), lineWidth: 2.5))
-                .shadow(color: Color(red: 0.06, green: 0.09, blue: 0.16).opacity(0.20), radius: 10, y: 4)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 9)
+                .background(Color.white.opacity(0.98), in: Capsule())
+                .overlay(Capsule().stroke(.white, lineWidth: 2.5))
+                .shadow(color: Color(red: 0.06, green: 0.09, blue: 0.16).opacity(0.18), radius: 12, y: 4)
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
 
             if calloutVisible && !calloutText.isEmpty {
-                Text(calloutText)
-                    .font(AppFont.swiftUIFont(size: 21))
-                    .foregroundStyle(.white)
-                    .shadow(color: Color(red: 0.06, green: 0.09, blue: 0.16).opacity(0.28), radius: 3, y: 2)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 9)
-                    .background(Color(red: 1.0, green: 0.376, blue: 0.416).opacity(0.94), in: Capsule())
-                    .overlay(Capsule().stroke(.white.opacity(0.94), lineWidth: 3))
-                    .shadow(color: Color(red: 0.06, green: 0.09, blue: 0.16).opacity(0.24), radius: 12, y: 5)
-                    .transition(.opacity)
+                let parsed = ClayIconMapper.splitLeading(calloutText)
+                HStack(spacing: 8) {
+                    if let asset = parsed.asset {
+                        BundleImage.swiftUIImage(named: asset)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 24, height: 24)
+                    }
+                    Text(parsed.text)
+                        .font(AppFont.swiftUIFont(size: 21))
+                        .foregroundStyle(.white)
+                        .shadow(color: Color(red: 0.06, green: 0.09, blue: 0.16).opacity(0.28), radius: 3, y: 2)
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 9)
+                .background(Color(red: 1.0, green: 0.376, blue: 0.416).opacity(0.94), in: Capsule())
+                .overlay(Capsule().stroke(.white.opacity(0.94), lineWidth: 3))
+                .shadow(color: Color(red: 0.06, green: 0.09, blue: 0.16).opacity(0.24), radius: 12, y: 5)
+                .transition(.opacity)
             }
 
             Spacer()
@@ -927,18 +1066,8 @@ struct ClearOverlayView: View {
 
     var body: some View {
         VStack(spacing: poseSnapshots.isEmpty ? 0 : 10) {
-            // Top floating translucent victory ribbon
+            // Top floating translucent victory ribbon (mascots overlaid above yellow stroke!)
             VStack(spacing: poseSnapshots.isEmpty ? 6 : 4) {
-                HStack(spacing: 10) {
-                    BundleImage.swiftUIImage(named: "momo_head").resizable().scaledToFit().frame(width: poseSnapshots.isEmpty ? 54 : 44)
-                        .offset(y: mascotBounce ? -6 : 0)
-                    BundleImage.swiftUIImage(named: "popo_head").resizable().scaledToFit().frame(width: poseSnapshots.isEmpty ? 54 : 44)
-                        .offset(y: mascotBounce ? 0 : -6)
-                }
-                .offset(y: poseSnapshots.isEmpty ? -30 : -22)
-                .padding(.bottom, poseSnapshots.isEmpty ? -30 : -22)
-                .animation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true), value: mascotBounce)
-
                 HStack(spacing: 6) {
                     ForEach(0..<3, id: \.self) { idx in
                         BundleImage.swiftUIImage(named: "ui_star")
@@ -960,17 +1089,47 @@ struct ClearOverlayView: View {
                         .font(AppFont.swiftUIFont(size: poseSnapshots.isEmpty ? 32 : 26))
                         .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
                 }
-                Text(summary)
-                    .font(AppFont.swiftUIFont(size: poseSnapshots.isEmpty ? 16 : 14))
-                    .foregroundStyle(Color(red: 0.392, green: 0.443, blue: 0.533))
+                let cleanSummary = summary
+                    .replacingOccurrences(of: " · ", with: " | ")
+                    .replacingOccurrences(of: "·", with: "/")
+                let starParts = cleanSummary.components(separatedBy: "⭐")
+                HStack(spacing: 4) {
+                    ForEach(Array(starParts.enumerated()), id: \.offset) { idx, part in
+                        let trimmed = part.trimmingCharacters(in: .whitespaces)
+                        if idx > 0 {
+                            BundleImage.swiftUIImage(named: "ui_star")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: poseSnapshots.isEmpty ? 18 : 16, height: poseSnapshots.isEmpty ? 18 : 16)
+                        }
+                        if !trimmed.isEmpty {
+                            Text(trimmed)
+                                .font(AppFont.swiftUIFont(size: poseSnapshots.isEmpty ? 16 : 14))
+                                .foregroundStyle(Color(red: 0.392, green: 0.443, blue: 0.533))
+                        }
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             }
             .padding(.horizontal, poseSnapshots.isEmpty ? 34 : 28)
-            .padding(.vertical, poseSnapshots.isEmpty ? 14 : 10)
+            .padding(.top, poseSnapshots.isEmpty ? 28 : 20)
+            .padding(.bottom, poseSnapshots.isEmpty ? 14 : 10)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .background(Color(red: 1.0, green: 0.96, blue: 0.86).opacity(poseSnapshots.isEmpty ? 0.76 : 0.90), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color(red: 1.0, green: 0.839, blue: 0.267), lineWidth: 4))
+            .overlay(alignment: .top) {
+                HStack(spacing: 10) {
+                    BundleImage.swiftUIImage(named: "momo_head").resizable().scaledToFit().frame(width: poseSnapshots.isEmpty ? 54 : 44)
+                        .offset(y: mascotBounce ? -6 : 0)
+                    BundleImage.swiftUIImage(named: "popo_head").resizable().scaledToFit().frame(width: poseSnapshots.isEmpty ? 54 : 44)
+                        .offset(y: mascotBounce ? 0 : -6)
+                }
+                .offset(y: poseSnapshots.isEmpty ? -24 : -18)
+                .animation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true), value: mascotBounce)
+            }
             .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
-            .padding(.top, poseSnapshots.isEmpty ? 26 : 18)
+            .padding(.top, poseSnapshots.isEmpty ? 30 : 20)
             .scaleEffect(appeared ? 1.0 : 0.82)
             .offset(y: appeared ? 0 : -26)
             .opacity(appeared ? 1.0 : 0.0)
@@ -1258,30 +1417,38 @@ struct CameraPermissionNoticeView: View {
                     .font(AppFont.swiftUIFont(size: 16))
                     .foregroundStyle(Color(red: 0.35, green: 0.42, blue: 0.52))
                 HStack(spacing: 14) {
-                    Text(holding ? "계속 누르고 있어요..." : "설정 열기 (어른이 2초 꾹)")
-                        .font(AppFont.swiftUIFont(size: 17))
-                        .foregroundStyle(.white)
-                        .frame(width: 250, height: 50)
-                        .background {
-                            GeometryReader { g in
-                                ZStack(alignment: .leading) {
-                                    Rectangle().fill(accent.opacity(0.55))
-                                    Rectangle().fill(accent).frame(width: holding ? g.size.width : 0)
-                                }
+                    HStack(spacing: 8) {
+                        BundleImage.swiftUIImage(named: "ui_gear")
+                            .resizable().scaledToFit().frame(width: 22, height: 22)
+                        Text(holding ? "계속 누르고 있어요..." : "설정 열기 (어른이 2초 꾹)")
+                            .font(AppFont.swiftUIFont(size: 17))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(width: 266, height: 50)
+                    .background {
+                        GeometryReader { g in
+                            ZStack(alignment: .leading) {
+                                Rectangle().fill(accent.opacity(0.55))
+                                Rectangle().fill(accent).frame(width: holding ? g.size.width : 0)
                             }
                         }
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(.white.opacity(0.78), lineWidth: 2.5))
-                        .onLongPressGesture(minimumDuration: 2, perform: openSettings, onPressingChanged: { pressing in
-                            withAnimation(pressing ? .linear(duration: 2) : .easeOut(duration: 0.2)) { holding = pressing }
-                        })
+                    }
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(.white.opacity(0.78), lineWidth: 2.5))
+                    .onLongPressGesture(minimumDuration: 2, perform: openSettings, onPressingChanged: { pressing in
+                        withAnimation(pressing ? .linear(duration: 2) : .easeOut(duration: 0.2)) { holding = pressing }
+                    })
 
                     Button(action: { SoundEngine.shared.playClick(); onTouchPlay() }) {
-                        Text("터치로 놀기")
-                            .font(AppFont.swiftUIFont(size: 19))
-                            .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
-                            .frame(width: 180, height: 50)
-                            .background(Color(white: 0.92), in: Capsule())
+                        HStack(spacing: 7) {
+                            BundleImage.swiftUIImage(named: "ui_hand")
+                                .resizable().scaledToFit().frame(width: 22, height: 22)
+                            Text("터치로 놀기")
+                                .font(AppFont.swiftUIFont(size: 19))
+                                .foregroundStyle(Color(red: 0.153, green: 0.196, blue: 0.267))
+                        }
+                        .frame(width: 190, height: 50)
+                        .background(Color(white: 0.92), in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }

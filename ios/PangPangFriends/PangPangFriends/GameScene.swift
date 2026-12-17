@@ -834,7 +834,7 @@ final class KidsGameScene: SKScene {
 
     private struct ActiveFruit {
         let node: SKSpriteNode
-        let auraNode: SKShapeNode
+        let auraNode: SKSpriteNode
         let orbitNode: SKNode?
         let hpDotsNode: SKNode?
         let kind: String
@@ -973,12 +973,13 @@ final class KidsGameScene: SKScene {
     private var animalGuideGlow: SKSpriteNode?
     private var animalBossCrown: SKSpriteNode?
     private var animalNamePill: SKShapeNode?
+    private var animalNameCrownIcon: SKSpriteNode?
     private var animalNameLbl: SKLabelNode?
     private var animalCueBg: SKShapeNode?
     private var animalCueLbl: SKLabelNode?
     private var animalBarBg: SKShapeNode?
     private var animalBarFill: SKShapeNode?
-    private var animalBarStar: SKShapeNode?
+    private var animalBarStar: SKNode?
     private var animalComboPill: SKShapeNode?
     private var animalComboLbl: SKLabelNode?
     private var animalSilhouetteRigs: [OrganicSilhouetteRig] = []
@@ -1230,6 +1231,7 @@ final class KidsGameScene: SKScene {
     private var wallBannerBg: SKShapeNode?
     private var wallBannerLbl: SKLabelNode?
     private var wallSubPillBg: SKShapeNode?
+    private var wallSubPillIcon: SKSpriteNode?
     private var wallSubPillLbl: SKLabelNode?
     private var wallCountdownCircle: SKShapeNode?
     private var wallCountdownLbl: SKLabelNode?
@@ -1363,18 +1365,24 @@ final class KidsGameScene: SKScene {
         ]
     }
 
+    private static let sharedUiIconNames: [String] = [
+        "ui_star", "ui_fire", "ui_sparkle", "ui_heart", "ui_rainbow",
+        "ui_timer", "ui_hand", "ui_leaf", "fx_crown_gold",
+    ]
+
     private func textureNames(for type: GameType) -> [String] {
+        let base: [String]
         switch type {
         case .fruit:
             let baseFruits = [
                 "fruit_strawberry", "fruit_apple", "fruit_orange", "fruit_banana",
                 "fruit_grape", "fruit_peach", "fruit_pineapple", "fruit_melon", "watermelon"
             ]
-            return baseFruits.flatMap { [$0, "\($0)_left", "\($0)_right"] }
+            base = baseFruits.flatMap { [$0, "\($0)_left", "\($0)_right"] }
         case .balloon:
-            return ["balloon_red", "balloon_beach", "balloon_gold"]
+            base = ["balloon_red", "balloon_beach", "balloon_gold"]
         case .freeze:
-            return rigTextureNames(for: "dino")
+            base = rigTextureNames(for: "dino")
                 + rigTextureNames(for: "momo")
                 + rigTextureNames(for: "popo")
                 + [
@@ -1383,7 +1391,7 @@ final class KidsGameScene: SKScene {
                     "popo_dance1", "popo_dance2", "popo_freeze"
                 ]
         case .animal:
-            return [
+            base = [
                 "animal_giraffe", "animal_eagle", "animal_crab",
                 "animal_flamingo", "animal_frog", "animal_elephant", "animal_starfish",
                 "animal_rabbit", "animal_trex", "animal_rocket",
@@ -1396,27 +1404,28 @@ final class KidsGameScene: SKScene {
                 "momo", "popo", "momo_head", "popo_head"
             ]
         case .jungle:
-            return rigTextureNames(for: "momo")
+            base = rigTextureNames(for: "momo")
                 + [
                     "jungle_vine", "momo_squat", "star_3d", "momo", "momo_head",
                     "momo_dance1", "momo_dance2",
                     "pose_run", "pose_squat", "pose_jump"
                 ]
         case .mole:
-            return ["mole_cute", "mole_gold"]
+            base = ["mole_cute", "mole_gold"]
         case .balance:
-            return rigTextureNames(for: "momo")
+            base = rigTextureNames(for: "momo")
                 + rigTextureNames(for: "popo")
                 + [
                     "log_bridge", "star_3d", "momo", "popo",
                     "momo_dance1", "momo_freeze", "popo_dance1", "popo_freeze",
-                    "pose_flamingo"
+                    "pose_flamingo", "animal_flamingo"
                 ]
         case .wall:
-            return rigTextureNames(for: "momo")
+            base = rigTextureNames(for: "momo")
                 + rigTextureNames(for: "popo")
                 + ["momo", "popo", "momo_head", "popo_head", "fx_crown_gold", "star_3d"]
         }
+        return base + Self.sharedUiIconNames
     }
 
     /// Loads a standard CPU-backed UIImage directly from Bundle (NEVER `preparingForDisplay()` IOSurface-backed images,
@@ -1528,6 +1537,7 @@ final class KidsGameScene: SKScene {
         animalGuideGlow = nil
         animalBossCrown = nil
         animalNamePill = nil
+        animalNameCrownIcon = nil
         animalNameLbl = nil
         animalCueBg = nil
         animalCueLbl = nil
@@ -1616,6 +1626,7 @@ final class KidsGameScene: SKScene {
         wallBannerBg = nil
         wallBannerLbl = nil
         wallSubPillBg = nil
+        wallSubPillIcon = nil
         wallSubPillLbl = nil
         wallCountdownCircle = nil
         wallCountdownLbl = nil
@@ -2076,7 +2087,8 @@ final class KidsGameScene: SKScene {
             } else if f.special == "rainbow" {
                 let popScale = 1.0 + 0.08 * sin(t * 10.0)
                 f.node.setScale(popScale)
-                f.auraNode.fillColor = rainbowAuraCols[Int(t * 8.0) % rainbowAuraCols.count].withAlphaComponent(0.34)
+                f.auraNode.color = rainbowAuraCols[Int(t * 8.0) % rainbowAuraCols.count]
+                f.auraNode.alpha = 0.36
                 f.orbitNode?.zRotation = -t * 4.0 - f.node.zRotation
             }
 
@@ -2319,21 +2331,21 @@ final class KidsGameScene: SKScene {
         }
 
         let hp = special != "normal" ? 1 : pick.2
-        let radius = min(size.width, size.height) * (isTough ? 0.098 : special != "normal" ? 0.094 : 0.082)
+        let radius = min(size.width, size.height) * (isTough ? 0.106 : special != "normal" ? 0.100 : 0.088)
         let node = SKSpriteNode(texture: textures[pick.0])
         node.size = CGSize(width: radius * 2.2, height: radius * 2.2)
 
         var hpDotsNode: SKNode?
-        let auraNode: SKShapeNode
+        let auraNode: SKSpriteNode
         var orbitNode: SKNode?
 
         if special == "golden" {
             node.color = UIColor(red: 1.0, green: 0.91, blue: 0.46, alpha: 1.0) // #FFE875
             node.colorBlendFactor = 0.28
 
-            let aura = SKShapeNode(circleOfRadius: radius * 1.45)
-            aura.fillColor = UIColor(red: 1.0, green: 0.83, blue: 0.23, alpha: 0.32) // #FFD43B
-            aura.strokeColor = .clear
+            let aura = SKSpriteNode(texture: softGlowTex, color: UIColor(red: 1.0, green: 0.83, blue: 0.23, alpha: 1.0), size: CGSize(width: radius * 3.2, height: radius * 3.2))
+            aura.colorBlendFactor = 1.0
+            aura.alpha = 0.42
             aura.blendMode = .add
             aura.zPosition = -2
             node.addChild(aura)
@@ -2369,9 +2381,9 @@ final class KidsGameScene: SKScene {
                 UIColor(red: 0.36, green: 0.94, blue: 0.89, alpha: 1.0), // #5CEFE2
                 UIColor(red: 0.75, green: 0.52, blue: 0.99, alpha: 1.0), // #C084FC
             ]
-            let aura = SKShapeNode(circleOfRadius: radius * 1.55)
-            aura.fillColor = rCols[0].withAlphaComponent(0.34)
-            aura.strokeColor = .clear
+            let aura = SKSpriteNode(texture: softGlowTex, color: rCols[0], size: CGSize(width: radius * 3.4, height: radius * 3.4))
+            aura.colorBlendFactor = 1.0
+            aura.alpha = 0.42
             aura.blendMode = .add
             aura.zPosition = -2
             node.addChild(aura)
@@ -2400,9 +2412,9 @@ final class KidsGameScene: SKScene {
             node.addChild(orbit)
             orbitNode = orbit
         } else {
-            let aura = SKShapeNode(circleOfRadius: radius * 1.15)
-            aura.fillColor = pick.1.withAlphaComponent(hp > 1 ? 0.24 : 0.14)
-            aura.strokeColor = .clear
+            let aura = SKSpriteNode(texture: softGlowTex, color: pick.1, size: CGSize(width: radius * 2.6, height: radius * 2.6))
+            aura.colorBlendFactor = 1.0
+            aura.alpha = hp > 1 ? 0.28 : 0.14
             aura.blendMode = .add
             aura.zPosition = -2
             node.addChild(aura)
@@ -3414,6 +3426,14 @@ final class KidsGameScene: SKScene {
         pill.strokeColor = UIColor(red: 0.12, green: 0.23, blue: 0.37, alpha: 1)
         pill.lineWidth = 3.8
         pill.zPosition = 30
+        if let crownTex = textures["fx_crown_gold"] {
+            let crownIc = SKSpriteNode(texture: crownTex, size: CGSize(width: 24, height: 19))
+            crownIc.position = CGPoint(x: -76, y: 1)
+            crownIc.zPosition = 2
+            crownIc.isHidden = true
+            pill.addChild(crownIc)
+            animalNameCrownIcon = crownIc
+        }
         gameLayer.addChild(pill)
         animalNamePill = pill
 
@@ -3455,28 +3475,36 @@ final class KidsGameScene: SKScene {
         gameLayer.addChild(bFill)
         animalBarFill = bFill
 
-        // Crisp navy-outlined golden 3D star at right end of progress bar!
-        let star = SKShapeNode(path: makeStarPath(points: 5, outerRadius: 18, innerRadius: 8.5))
-        star.fillColor = UIColor(red: 1.0, green: 0.83, blue: 0.23, alpha: 1) // #FFD43B
-        star.strokeColor = UIColor(red: 0.12, green: 0.23, blue: 0.37, alpha: 1) // #1E3A5F
-        star.lineWidth = 3.2
-        star.lineJoin = .round
-        star.zPosition = 32
-        let starHighlight = SKShapeNode(path: makeStarPath(points: 5, outerRadius: 8.5, innerRadius: 4.2))
-        starHighlight.fillColor = UIColor(red: 1.0, green: 0.96, blue: 0.72, alpha: 0.88)
-        starHighlight.strokeColor = .clear
-        starHighlight.position = CGPoint(x: -1.8, y: 1.8)
-        star.addChild(starHighlight)
-        gameLayer.addChild(star)
-        animalBarStar = star
+        // Glossy 3D clay golden star at right end of progress bar (ui_star asset matching design system)
+        if let starTex = textures["ui_star"] ?? textures["star_3d"] {
+            let starSp = SKSpriteNode(texture: starTex, size: CGSize(width: 34, height: 34))
+            starSp.zPosition = 32
+            gameLayer.addChild(starSp)
+            animalBarStar = starSp
+        } else {
+            let star = SKShapeNode(path: makeStarPath(points: 5, outerRadius: 18, innerRadius: 8.5))
+            star.fillColor = UIColor(red: 1.0, green: 0.83, blue: 0.23, alpha: 1) // #FFD43B
+            star.strokeColor = UIColor(red: 0.12, green: 0.23, blue: 0.37, alpha: 1) // #1E3A5F
+            star.lineWidth = 3.2
+            star.lineJoin = .round
+            star.zPosition = 32
+            gameLayer.addChild(star)
+            animalBarStar = star
+        }
 
-        // Live "🔥 N COMBO!" sticker pill (shown at 2+ combo, top-right directly below score pill)
-        let comboPill = SKShapeNode(rectOf: CGSize(width: 142, height: 34), cornerRadius: 17)
+        // Live "N COMBO!" sticker pill with 3D clay ui_fire sprite (shown at 2+ combo, top-right directly below score pill)
+        let comboPill = SKShapeNode(rectOf: CGSize(width: 146, height: 34), cornerRadius: 17)
         comboPill.fillColor = UIColor(red: 1.0, green: 0.45, blue: 0.12, alpha: 0.96)
         comboPill.strokeColor = UIColor(red: 1.0, green: 0.95, blue: 0.72, alpha: 0.96)
         comboPill.lineWidth = 3.0
         comboPill.zPosition = 33
         comboPill.isHidden = true
+        if let fireTex = textures["ui_fire"] {
+            let fireIc = SKSpriteNode(texture: fireTex, size: CGSize(width: 22, height: 22))
+            fireIc.position = CGPoint(x: -50, y: 0)
+            fireIc.zPosition = 2
+            comboPill.addChild(fireIc)
+        }
         gameLayer.addChild(comboPill)
         animalComboPill = comboPill
 
@@ -3485,7 +3513,7 @@ final class KidsGameScene: SKScene {
         comboLbl.horizontalAlignmentMode = .center
         comboLbl.zPosition = 34
         comboLbl.isHidden = true
-        setStickerLabel(comboLbl, text: "🔥 2 COMBO!", fontSize: 17, strokeColor: UIColor(red: 0.45, green: 0.12, blue: 0.02, alpha: 1), strokeWidth: 5.0)
+        setStickerLabel(comboLbl, text: "2 COMBO!", fontSize: 17, strokeColor: UIColor(red: 0.45, green: 0.12, blue: 0.02, alpha: 1), strokeWidth: 5.0)
         gameLayer.addChild(comboLbl)
         animalComboLbl = comboLbl
 
@@ -3532,6 +3560,12 @@ final class KidsGameScene: SKScene {
         cRibbon.lineWidth = 4.0
         cRibbon.zPosition = 34
         cRibbon.isHidden = true
+        if let heartTex = textures["ui_heart"] {
+            let heartIc = SKSpriteNode(texture: heartTex, size: CGSize(width: 24, height: 24))
+            heartIc.position = CGPoint(x: -168, y: 0)
+            heartIc.zPosition = 2
+            cRibbon.addChild(heartIc)
+        }
         gameLayer.addChild(cRibbon)
         coopRibbonBg = cRibbon
 
@@ -3540,7 +3574,7 @@ final class KidsGameScene: SKScene {
         cRibbonLbl.horizontalAlignmentMode = .center
         cRibbonLbl.zPosition = 35
         cRibbonLbl.isHidden = true
-        setStickerLabel(cRibbonLbl, text: "💖 2인 합체 보너스! 둘이 함께 큰 하트!", fontSize: 19, strokeColor: UIColor(red: 0.45, green: 0.06, blue: 0.22, alpha: 1), strokeWidth: 5.5)
+        setStickerLabel(cRibbonLbl, text: "2인 합체 보너스! 둘이 함께 큰 하트!", fontSize: 19, strokeColor: UIColor(red: 0.45, green: 0.06, blue: 0.22, alpha: 1), strokeWidth: 5.5)
         gameLayer.addChild(cRibbonLbl)
         coopRibbonLbl = cRibbonLbl
 
@@ -4063,12 +4097,12 @@ final class KidsGameScene: SKScene {
             animalComboLbl?.isHidden = !showCombo
             if showCombo {
                 let comboPos = CGPoint(x: size.width - 92, y: size.height - 84)
-                animalComboPill?.position = comboPos
-                animalComboLbl?.position = comboPos
                 let pulse = 1.0 + 0.05 * sin(t * 9.0)
+                animalComboPill?.position = comboPos
+                animalComboLbl?.position = CGPoint(x: comboPos.x + 11 * pulse, y: comboPos.y)
                 animalComboPill?.setScale(pulse)
                 animalComboLbl?.setScale(pulse)
-                setStickerLabel(animalComboLbl, text: "🔥 \(animalCombo) COMBO!", fontSize: 17, strokeColor: UIColor(red: 0.45, green: 0.12, blue: 0.02, alpha: 1), strokeWidth: 5.0)
+                setStickerLabel(animalComboLbl, text: "\(animalCombo) COMBO!", fontSize: 17, strokeColor: UIColor(red: 0.45, green: 0.12, blue: 0.02, alpha: 1), strokeWidth: 5.0)
             }
 
             // 4) Toggle Standard Center-Hero + Top-Center Header vs 2P Co-op Ribbon (ZERO double headers!)
@@ -4097,9 +4131,10 @@ final class KidsGameScene: SKScene {
                 animalNamePill?.setScale(hdrScale)
                 animalNamePill?.fillColor = roundItem.isBossPose ? UIColor(red: 1.0, green: 0.78, blue: 0.14, alpha: 1.0) : cur.color
                 animalNamePill?.strokeColor = roundItem.isBossPose ? .white : UIColor(red: 0.12, green: 0.23, blue: 0.37, alpha: 1)
-                let titleText = roundItem.isBossPose ? "👑 \(cur.name) x2!" : (roundItem.isSpeedUp ? "⚡ \(cur.name)" : cur.name)
+                animalNameCrownIcon?.isHidden = !roundItem.isBossPose
+                let titleText = roundItem.isBossPose ? "\(cur.name) x2!" : (roundItem.isSpeedUp ? "⚡ \(cur.name)" : cur.name)
                 setStickerLabel(animalNameLbl, text: titleText, fontSize: 23, strokeColor: UIColor(red: 0.12, green: 0.23, blue: 0.37, alpha: 1), strokeWidth: 6.0)
-                animalNameLbl?.position = CGPoint(x: panelX, y: pillY)
+                animalNameLbl?.position = CGPoint(x: panelX + (roundItem.isBossPose ? 10 * hdrScale : 0), y: pillY)
                 animalNameLbl?.setScale(hdrScale)
 
                 animalCueBg?.position = CGPoint(x: panelX, y: cueY)
@@ -4180,8 +4215,8 @@ final class KidsGameScene: SKScene {
             if roundItem.isCoop {
                 let ribbonPos = CGPoint(x: size.width * 0.5, y: size.height - 52)
                 coopRibbonBg?.position = ribbonPos
-                coopRibbonLbl?.position = ribbonPos
-                setStickerLabel(coopRibbonLbl, text: "💖 2인 합체 보너스! \(cur.cue)", fontSize: 19, strokeColor: UIColor(red: 0.45, green: 0.06, blue: 0.22, alpha: 1), strokeWidth: 5.5)
+                coopRibbonLbl?.position = CGPoint(x: ribbonPos.x + 12, y: ribbonPos.y)
+                setStickerLabel(coopRibbonLbl, text: "2인 합체 보너스! \(cur.cue)", fontSize: 19, strokeColor: UIColor(red: 0.45, green: 0.06, blue: 0.22, alpha: 1), strokeWidth: 5.5)
 
                 let pctPos = CGPoint(x: size.width * 0.5, y: size.height - 92)
                 coopPctBg?.position = pctPos
@@ -4306,7 +4341,7 @@ final class KidsGameScene: SKScene {
 
                 if animalIndex >= animalRoundDeck.count {
                     spawnConfetti()
-                    finishGame("포즈 \(animalRoundDeck.count)라운드 중 \(animalSuccessCount)번 성공! 최고 \(animalMaxCombo)콤보 · ⭐ \(score)점!")
+                    finishGame("포즈 \(animalRoundDeck.count)라운드 중 \(animalSuccessCount)번 성공! 최고 \(animalMaxCombo)콤보 | ⭐ \(score)점!")
                 } else {
                     let nextItem = animalRoundDeck[animalIndex]
                     animalCurTimeLimit = nextItem.timeLimit
@@ -5021,12 +5056,20 @@ final class KidsGameScene: SKScene {
             hint.horizontalAlignmentMode = .center
             setStickerLabel(
                 hint,
-                text: isUpper ? "✋ 손!" : "👟 발·손!",
+                text: isUpper ? "손!" : "발/손!",
                 fontSize: 13.5,
                 strokeColor: isUpper ? UIColor(red: 0.01, green: 0.52, blue: 0.78, alpha: 1) : UIColor(red: 0.08, green: 0.45, blue: 0.22, alpha: 1),
                 strokeWidth: 5.0
             )
-            hint.position = rim.position
+            if isUpper, let handTex = textures["ui_hand"] {
+                let handIc = SKSpriteNode(texture: handTex, size: CGSize(width: 17, height: 17))
+                handIc.position = CGPoint(x: rim.position.x - 16, y: rim.position.y)
+                handIc.zPosition = 6
+                container.addChild(handIc)
+                hint.position = CGPoint(x: rim.position.x + 8, y: rim.position.y)
+            } else {
+                hint.position = rim.position
+            }
             hint.zPosition = 6
             container.addChild(hint)
 
@@ -5922,24 +5965,56 @@ final class KidsGameScene: SKScene {
         }
     }
 
+    private func splitLeadingFloatingIcon(_ raw: String) -> (tex: SKTexture?, text: String) {
+        let map: [(String, String?)] = [
+            ("✨", "ui_sparkle"), ("💖", "ui_heart"), ("🌈", "ui_rainbow"),
+            ("🔥", "ui_fire"), ("👑", "fx_crown_gold"), ("🦩", "animal_flamingo"),
+            ("👍", nil),
+        ]
+        var trimmed = raw.trimmingCharacters(in: .whitespaces)
+        for (emoji, texName) in map where trimmed.hasPrefix(emoji) {
+            trimmed.removeFirst(emoji.count)
+            trimmed = trimmed.trimmingCharacters(in: .whitespaces)
+            return (texName.flatMap { textures[$0] }, trimmed)
+        }
+        return (nil, trimmed)
+    }
+
     private func spawnFloatingText(_ text: String, at pos: CGPoint, color: UIColor, big: Bool) {
         guard !text.isEmpty else { return }
+        let (iconTex, cleanText) = splitLeadingFloatingIcon(text)
         let lbl = SKLabelNode()
         lbl.verticalAlignmentMode = .center
         lbl.horizontalAlignmentMode = .center
         lbl.attributedText = AppFont.stickerAttributedText(
-            text,
+            cleanText,
             fontSize: big ? 42 : 30,
             strokeColor: color,
             strokeWidth: big ? 8.0 : 7.0,
             fillColor: .white,
             shadowAlpha: 0.28
         )
-        lbl.position = pos
-        lbl.zPosition = 50
-        lbl.setScale(0.86)
-        fxLayer.addChild(lbl)
-        lbl.run(.sequence([
+        let target: SKNode
+        if let iconTex {
+            let wrap = SKNode()
+            let icSize: CGFloat = big ? 38 : 28
+            let gap: CGFloat = big ? 8 : 6
+            let lblW = lbl.frame.width
+            let totalW = icSize + gap + lblW
+            let ic = SKSpriteNode(texture: iconTex, size: CGSize(width: icSize, height: icSize))
+            ic.position = CGPoint(x: -totalW * 0.5 + icSize * 0.5, y: 0)
+            lbl.position = CGPoint(x: -totalW * 0.5 + icSize + gap + lblW * 0.5, y: 0)
+            wrap.addChild(ic)
+            wrap.addChild(lbl)
+            target = wrap
+        } else {
+            target = lbl
+        }
+        target.position = pos
+        target.zPosition = 50
+        target.setScale(0.86)
+        fxLayer.addChild(target)
+        target.run(.sequence([
             .group([
                 .moveBy(x: 0, y: 74, duration: 0.85),
                 .scale(to: big ? 1.24 : 1.12, duration: 0.24),
@@ -6923,6 +6998,14 @@ final class KidsGameScene: SKScene {
         subBg.strokeColor = UIColor.white.withAlphaComponent(0.50)
         subBg.lineWidth = 1.8
         subBg.zPosition = 32
+        if let spTex = textures["ui_sparkle"] {
+            let spIc = SKSpriteNode(texture: spTex, size: CGSize(width: 18, height: 18))
+            spIc.position = CGPoint(x: -116, y: 0)
+            spIc.zPosition = 2
+            spIc.isHidden = true
+            subBg.addChild(spIc)
+            wallSubPillIcon = spIc
+        }
         gameLayer.addChild(subBg)
         wallSubPillBg = subBg
 
@@ -6954,13 +7037,19 @@ final class KidsGameScene: SKScene {
         gameLayer.addChild(cdLbl)
         wallCountdownLbl = cdLbl
 
-        // 7) Top-Right Live Combo Pill (below Score Pill)
-        let cPill = SKShapeNode(rectOf: CGSize(width: 142, height: 34), cornerRadius: 17)
+        // 7) Top-Right Live Combo Pill with 3D clay ui_fire sprite (below Score Pill)
+        let cPill = SKShapeNode(rectOf: CGSize(width: 146, height: 34), cornerRadius: 17)
         cPill.fillColor = UIColor(red: 1.0, green: 0.45, blue: 0.12, alpha: 0.96)
         cPill.strokeColor = UIColor(red: 1.0, green: 0.95, blue: 0.72, alpha: 0.96)
         cPill.lineWidth = 3.0
         cPill.zPosition = 33
         cPill.isHidden = true
+        if let fireTex = textures["ui_fire"] {
+            let fireIc = SKSpriteNode(texture: fireTex, size: CGSize(width: 22, height: 22))
+            fireIc.position = CGPoint(x: -50, y: 0)
+            fireIc.zPosition = 2
+            cPill.addChild(fireIc)
+        }
         gameLayer.addChild(cPill)
         wallComboPill = cPill
 
@@ -7049,7 +7138,7 @@ final class KidsGameScene: SKScene {
         reportProgress(wallIndex, max(1, wallDeck.count))
         if wallIndex >= wallDeck.count {
             spawnConfetti()
-            finishGame("벽 \(wallDeck.count)개 중 \(wallPassCount)번 쏙 통과! 최고 \(wallMaxCombo)콤보 · ⭐ \(score)점!")
+            finishGame("벽 \(wallDeck.count)개 중 \(wallPassCount)번 쏙 통과! 최고 \(wallMaxCombo)콤보 | ⭐ \(score)점!")
             return
         }
 
@@ -7232,14 +7321,14 @@ final class KidsGameScene: SKScene {
         wallComboLbl?.isHidden = !showCombo
         if showCombo {
             let comboPos = CGPoint(x: size.width - 92, y: size.height - 84)
-            wallComboPill?.position = comboPos
-            wallComboLbl?.position = comboPos
             let pulse = 1.0 + 0.05 * sin(t * 9.0)
+            wallComboPill?.position = comboPos
+            wallComboLbl?.position = CGPoint(x: comboPos.x + 11 * pulse, y: comboPos.y)
             wallComboPill?.setScale(pulse)
             wallComboLbl?.setScale(pulse)
             if wallLastComboShown != wallCombo {
                 wallLastComboShown = wallCombo
-                setStickerLabel(wallComboLbl, text: "🔥 \(wallCombo) COMBO!", fontSize: 17, strokeColor: UIColor(red: 0.45, green: 0.12, blue: 0.02, alpha: 1), strokeWidth: 5.0)
+                setStickerLabel(wallComboLbl, text: "\(wallCombo) COMBO!", fontSize: 17, strokeColor: UIColor(red: 0.45, green: 0.12, blue: 0.02, alpha: 1), strokeWidth: 5.0)
             }
         }
 
@@ -7273,6 +7362,7 @@ final class KidsGameScene: SKScene {
 
             wallCountdownCircle?.isHidden = true
             wallCountdownLbl?.isHidden = true
+            wallSubPillIcon?.isHidden = true
 
             if wallPhaseTimer <= 0 {
                 wallPhase = .approach
@@ -7326,20 +7416,23 @@ final class KidsGameScene: SKScene {
             switch item.kind {
             case .single1P:
                 bannerTxt = "포즈를 잡아요! 벽이 와요!  \(wallIndex + 1)/\(wallDeck.count)"
-                subTxt = fullFit ? "✨ 딱 맞았어! 그대로 버텨!" : "\(item.poseP1.name) · \(item.poseP1.cue)"
+                subTxt = fullFit ? "딱 맞았어! 그대로 버텨!" : "\(item.poseP1.name) | \(item.poseP1.cue)"
             case .dual2P:
                 bannerTxt = "2인 동시 벽! 같이 포즈!  \(wallIndex + 1)/\(wallDeck.count)"
-                subTxt = fullFit ? "✨ 둘 다 딱 맞았어! 그대로 버텨!" : "P1 \(item.poseP1.name) · P2 \(item.poseP2?.name ?? "")"
+                subTxt = fullFit ? "둘 다 딱 맞았어! 그대로 버텨!" : "P1 \(item.poseP1.name) | P2 \(item.poseP2?.name ?? "")"
             case .relay2P(let activeP):
                 let who = activeP == 0 ? "모모(P1)" : "포포(P2)"
                 bannerTxt = "\(who) 차례!  \(wallIndex + 1)/\(wallDeck.count)"
-                subTxt = fullFit ? "✨ 딱 맞았어! 그대로 버텨!" : "\(item.poseP1.name) · \(item.poseP1.cue)"
+                subTxt = fullFit ? "딱 맞았어! 그대로 버텨!" : "\(item.poseP1.name) | \(item.poseP1.cue)"
             case .coop2P:
                 bannerTxt = waitingForBoth
                     ? "둘 다 화면에 들어와요!  \(wallIndex + 1)/\(wallDeck.count)"
                     : "합체 아치 벽! 둘이 함께!  \(wallIndex + 1)/\(wallDeck.count)"
-                subTxt = fullFit ? "✨ 합체 완성! 그대로 통과하자!" : item.poseP1.cue
+                subTxt = fullFit ? "합체 완성! 그대로 통과하자!" : item.poseP1.cue
             }
+
+            wallSubPillIcon?.isHidden = !fullFit
+            wallSubPillLbl?.position.x = size.width * 0.5 + (fullFit ? 9 * hdrScale : 0)
 
             if bannerTxt != wallLastBannerText {
                 wallLastBannerText = bannerTxt
@@ -7378,7 +7471,9 @@ final class KidsGameScene: SKScene {
                 wallLastBannerText = rushBanner
                 setStickerLabel(wallBannerLbl, text: rushBanner, fontSize: 20, strokeColor: UIColor(red: 0.48, green: 0.12, blue: 0.05, alpha: 1), strokeWidth: 5.5)
             }
-            let rushSub = fullFit ? "✨ 쏙! 그대로 통과!!" : (anyFit ? "👍 조금만 더 맞춰요!" : "지금이야! 포즈를 잡아요!")
+            let rushSub = fullFit ? "쏙! 그대로 통과!!" : (anyFit ? "조금만 더 맞춰요!" : "지금이야! 포즈를 잡아요!")
+            wallSubPillIcon?.isHidden = !fullFit
+            wallSubPillLbl?.position.x = size.width * 0.5 + (fullFit ? 9 * hdrScale : 0)
             if rushSub != wallLastSubText {
                 wallLastSubText = rushSub
                 setStickerLabel(wallSubPillLbl, text: rushSub, fontSize: 15, strokeColor: UIColor(red: 0.05, green: 0.09, blue: 0.16, alpha: 1), strokeWidth: 4.5, fillColor: fullFit ? UIColor(red: 0.35, green: 1.0, blue: 0.68, alpha: 1) : .white)

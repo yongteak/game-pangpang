@@ -93,6 +93,14 @@ const ASSET_MAP = {
   fx_coop_heart: ["./assets/fx_coop_heart.png", "./assets/images/fx_coop_heart.png"],
   fx_wall_frame: ["./assets/fx_wall_frame.png", "./assets/images/fx_wall_frame.png"],
   fx_crown_gold: ["./assets/fx_crown_gold.png", "./assets/images/fx_crown_gold.png"],
+  ui_star: "./assets/ui_star.png",
+  ui_fire: "./assets/ui_fire.png",
+  ui_sparkle: "./assets/ui_sparkle.png",
+  ui_heart: "./assets/ui_heart.png",
+  ui_rainbow: "./assets/ui_rainbow.png",
+  ui_timer: "./assets/ui_timer.png",
+  ui_hand: "./assets/ui_hand.png",
+  ui_leaf: "./assets/ui_leaf.png",
 };
 
 const HAND_VFX_GAMES = new Set(["fruit", "balloon", "mole"]);
@@ -259,6 +267,20 @@ export class PixiGameRenderer {
     }
     sp.visible = true;
     return sp;
+  }
+
+  drawUiIcon(activeSprites, id, texKey, cx, cy, sizePx, rot = 0) {
+    const sp = this.getSprite(id, texKey, this.badgeSpriteLayer);
+    if (!sp) return false;
+    activeSprites.add(id);
+    sp.x = cx;
+    sp.y = cy;
+    sp.rotation = rot;
+    sp.tint = 0xffffff;
+    sp.alpha = 1;
+    const sc = sizePx / Math.max(1, sp.texture.width, sp.texture.height);
+    sp.scale.set(sc);
+    return true;
   }
 
   /**
@@ -1232,10 +1254,10 @@ export class PixiGameRenderer {
           }
         });
 
-        // 3) Top-Right: ONLY ⭐ Score (DOM) + 🔥 N COMBO! when combo >= 2 (ZERO right-side clutter!)
+        // 3) Top-Right: ONLY Score (DOM) + N COMBO! (with 3D clay ui_fire sprite) when combo >= 2
         if (combo >= 2) {
-          const comboText = `🔥 ${combo} COMBO!`;
-          const cPillW = isCompact ? 126 : 158;
+          const comboText = `${combo} COMBO!`;
+          const cPillW = isCompact ? 130 : 164;
           const cPillH = isCompact ? 30 : 42;
           // On compact mobile landscape (852x393), tuck Combo pill cleanly BELOW the DOM Score pill so they never collide!
           const cPillX = isCompact ? w - cPillW - 22 : w - 332;
@@ -1245,10 +1267,12 @@ export class PixiGameRenderer {
             this.fxGfx.roundRect(cPillX - 5, cPillY - 5, cPillW + 10, cPillH + 10, 22).fill({ color: 0xff8c00, alpha: 0.34 });
           }
           drawGlossyPill(cPillX, cPillY, cPillW, cPillH, combo >= 3 ? 0xff6b00 : 0xff8c24, 0xffe875, isCompact ? 2.6 : 3);
+          const icSize = (isCompact ? 18 : 24) * cPulse;
+          const hasIc = this.drawUiIcon(activeSprites, "animal_combo_ic", "ui_fire", cPillX + (isCompact ? 20 : 26), cPillY + cPillH * 0.5, icSize);
           const cTx = this.getText("animal_combo", comboText, "#9a3412");
           activeTexts.add("animal_combo");
           cTx.text = comboText;
-          cTx.x = cPillX + cPillW * 0.5;
+          cTx.x = cPillX + cPillW * 0.5 + (hasIc ? (isCompact ? 9 : 12) : 0);
           cTx.y = cPillY + cPillH * 0.5;
           cTx.alpha = 1;
           cTx.scale.set((isCompact ? 0.48 : 0.62) * cPulse);
@@ -1258,14 +1282,14 @@ export class PixiGameRenderer {
         //    [Animal Name Pill] + [1-line Cue] + [Hold Progress Bar + 3D Gold Star]
         const headerX = w * 0.5;
         const baseTitle = cur.title || cur.name;
-        const titleText = cur.isBoss ? `👑 ${baseTitle} 2배!` : cur.speedUp ? `⚡ ${baseTitle}` : baseTitle;
+        const titleText = cur.isBoss ? `${baseTitle} 2배!` : cur.speedUp ? `⚡ ${baseTitle}` : baseTitle;
         const pillFill = cur.isBoss ? 0xf59e0b : cur.hex;
         const pillStroke = cur.isBoss ? 0xfff3a1 : 0xffffff;
 
         let barY;
         if (isCompact) {
           // Compact mobile landscape (e.g. 852x393): sleek 2-tier top-center header (y = 52..99px) -> ZERO overlap with badges or center-hero!
-          const titleW = Math.min(186, Math.max(124, titleText.length * 14 + 30));
+          const titleW = Math.min(194, Math.max(128, titleText.length * 14 + (cur.isBoss ? 48 : 30)));
           const cueW = Math.min(238, Math.max(144, cur.cue.length * 10.5 + 24));
           const rowGap = 8;
           const totalW = titleW + rowGap + cueW;
@@ -1274,10 +1298,11 @@ export class PixiGameRenderer {
           const rowH = 28;
 
           drawGlossyPill(rowLeft, rowY - rowH * 0.5, titleW, rowH, pillFill, pillStroke, 2.6);
+          const hasCrown = cur.isBoss && this.drawUiIcon(activeSprites, "animal_boss_ic", "fx_crown_gold", rowLeft + 18, rowY, 20);
           const nameTx = this.getText("animal_name", titleText, cur.isBoss ? "#78350f" : "#7c2d12");
           activeTexts.add("animal_name");
           nameTx.text = titleText;
-          nameTx.x = rowLeft + titleW * 0.5;
+          nameTx.x = rowLeft + titleW * 0.5 + (hasCrown ? 9 : 0);
           nameTx.y = rowY;
           nameTx.alpha = 1;
           nameTx.scale.set(0.52);
@@ -1299,13 +1324,14 @@ export class PixiGameRenderer {
         } else {
           // Desktop / Tablet / TV (e.g. 1280x720): crisp 3-tier top-center header (y = 82..154px) -> 36px clean gap above center-hero!
           const titlePillH = 44;
-          const titlePillW = Math.min(w * 0.36, Math.max(210, titleText.length * 22 + 52));
+          const titlePillW = Math.min(w * 0.38, Math.max(210, titleText.length * 22 + (cur.isBoss ? 76 : 52)));
           const pillY = 82;
           drawGlossyPill(headerX - titlePillW * 0.5, pillY - titlePillH * 0.5, titlePillW, titlePillH, pillFill, pillStroke, 3.8);
+          const hasCrown = cur.isBoss && this.drawUiIcon(activeSprites, "animal_boss_ic", "fx_crown_gold", headerX - titlePillW * 0.5 + 28, pillY, 28);
           const nameTx = this.getText("animal_name", titleText, cur.isBoss ? "#78350f" : "#7c2d12");
           activeTexts.add("animal_name");
           nameTx.text = titleText;
-          nameTx.x = headerX;
+          nameTx.x = headerX + (hasCrown ? 12 : 0);
           nameTx.y = pillY;
           nameTx.alpha = 1;
           nameTx.scale.set(0.78);
@@ -1345,8 +1371,12 @@ export class PixiGameRenderer {
         if (matched || holdRatio > 0.72) {
           this.fxGfx.circle(starX, starY, isCompact ? 18 : 28).fill({ color: 0xffd43b, alpha: 0.36 + 0.14 * Math.sin(t * 10) });
         }
-        const starOutR = isCompact ? (matched ? 14 : 12) : (matched ? 22 : 18);
-        this.drawStar3D(this.uiGfx, starX, starY, starOutR, starOutR * 0.46, 0xffd43b, 0x1e3a5f, isCompact ? 2.8 : 4);
+        const starSize = isCompact ? (matched ? 30 : 25) : (matched ? 44 : 36);
+        const starRot = matched ? Math.sin(t * 7) * 0.14 : 0;
+        if (!this.drawUiIcon(activeSprites, "animal_bar_star", "ui_star", starX, starY, starSize, starRot)) {
+          const starOutR = isCompact ? (matched ? 14 : 12) : (matched ? 22 : 18);
+          this.drawStar3D(this.uiGfx, starX, starY, starOutR, starOutR * 0.46, 0xffd43b, 0x1e3a5f, isCompact ? 2.8 : 4);
+        }
 
         // 5) Bottom-Left: Cute 3/4 Momo Circular Pose Badge (cleanly clear of center-hero and viewport bottom!)
         const badgeRad = isCompact ? 30 : Math.min(54, Math.min(w, h) * 0.082);
@@ -1641,35 +1671,46 @@ export class PixiGameRenderer {
         });
       });
 
-      // Top countdown badge + Fever badge
-      const mTimerText = state.moleFeverTriggered ? `🔥 피버! ${remSec}초` : `⏱️ ${remSec}초`;
-      const mTimerW = state.moleFeverTriggered ? 168 : 108;
+      // Top countdown badge + Fever badge (3D clay ui_fire / ui_timer)
+      const mTimerText = state.moleFeverTriggered ? `피버! ${remSec}초` : `${remSec}초`;
+      const mTimerW = state.moleFeverTriggered ? 172 : 114;
       this.uiGfx
         .roundRect(w * 0.5 - mTimerW * 0.5, 84 - 18, mTimerW, 36, 18)
         .fill({ color: 0x0f172a, alpha: 0.66 })
         .stroke({ color: state.moleFeverTriggered ? 0xffd43b : 0xffffff, width: 2.2, alpha: 0.88 });
+      const hasMTimerIc = this.drawUiIcon(
+        activeSprites,
+        "mole_time_ic",
+        state.moleFeverTriggered ? "ui_fire" : "ui_timer",
+        w * 0.5 - mTimerW * 0.5 + 22,
+        84,
+        22
+      );
       const mTimer = this.getText("mole_time", mTimerText, "#0f172a");
       activeTexts.add("mole_time");
       mTimer.text = mTimerText;
-      mTimer.x = w * 0.5;
+      mTimer.x = w * 0.5 + (hasMTimerIc ? 10 : 0);
       mTimer.y = 84;
       mTimer.alpha = 1;
       mTimer.scale.set(0.62);
 
       // Subtle row guidance pills with readable translucent backing
       const topY = h * 0.145;
-      this.uiGfx.roundRect(w * 0.5 - 110, topY - 14, 220, 28, 14).fill({ color: 0x0f172a, alpha: 0.56 });
-      const topLbl = this.getText("mole_row_top", "✋ 위: 손 하이파이브!", "#0284c7");
+      this.uiGfx.roundRect(w * 0.5 - 114, topY - 14, 228, 28, 14).fill({ color: 0x0f172a, alpha: 0.56 });
+      const hasTopIc = this.drawUiIcon(activeSprites, "mole_top_ic", "ui_hand", w * 0.5 - 92, topY, 19);
+      const topLbl = this.getText("mole_row_top", "위: 손 하이파이브!", "#0284c7");
       activeTexts.add("mole_row_top");
-      topLbl.x = w * 0.5;
+      topLbl.text = "위: 손 하이파이브!";
+      topLbl.x = w * 0.5 + (hasTopIc ? 9 : 0);
       topLbl.y = topY;
       topLbl.alpha = 0.94;
       topLbl.scale.set(0.50);
 
       const botY = h * 0.935;
       this.uiGfx.roundRect(w * 0.5 - 122, botY - 14, 244, 28, 14).fill({ color: 0x0f172a, alpha: 0.60 });
-      const botLbl = this.getText("mole_row_bot", "🦶 아래: 발차기 · 손 터치!", "#15803d");
+      const botLbl = this.getText("mole_row_bot", "아래: 발차기 / 손 터치!", "#15803d");
       activeTexts.add("mole_row_bot");
+      botLbl.text = "아래: 발차기 / 손 터치!";
       botLbl.x = w * 0.5;
       botLbl.y = botY;
       botLbl.alpha = 0.95;
@@ -2352,14 +2393,15 @@ export class PixiGameRenderer {
 
       // Early FIT! Neon-Mint Celebration Pill right below the banner
       if (anyFit) {
-        const fitW = isCompact ? 196 : 268;
+        const fitW = isCompact ? 204 : 276;
         const fitH = isCompact ? 28 : 36;
         const fitY = pillY + pillH + (isCompact ? 6 : 10);
         drawGlossyPill(w * 0.5 - fitW * 0.5, fitY, fitW, fitH, 0x22c55e, 0xdcfce7, 2.8);
-        const fitTx = this.getText("wall_fit_pill", "✨ 딱 맞았어! 그대로 버텨!", "#14532d");
+        const hasFitIc = this.drawUiIcon(activeSprites, "wall_fit_ic", "ui_sparkle", w * 0.5 - fitW * 0.5 + (isCompact ? 18 : 24), fitY + fitH * 0.5, isCompact ? 18 : 22);
+        const fitTx = this.getText("wall_fit_pill", "딱 맞았어! 그대로 버텨!", "#14532d");
         activeTexts.add("wall_fit_pill");
-        fitTx.text = "✨ 딱 맞았어! 그대로 버텨!";
-        fitTx.x = w * 0.5;
+        fitTx.text = "딱 맞았어! 그대로 버텨!";
+        fitTx.x = w * 0.5 + (hasFitIc ? (isCompact ? 8 : 10) : 0);
         fitTx.y = fitY + fitH * 0.5;
         fitTx.alpha = 1;
         fitTx.scale.set(isCompact ? 0.44 : 0.58);
@@ -2424,15 +2466,16 @@ export class PixiGameRenderer {
       pctTx.alpha = 1;
       pctTx.scale.set(isCompact ? 0.44 : 0.58);
 
-      // Bold celebratory "✨ 쏙! 완벽 통과!!" Jua Sticker Burst Banner on PASS!
+      // Bold celebratory Jua Sticker Burst Banner on PASS (with 3D clay ui_rainbow / ui_sparkle)
       if (isPass) {
-        const burstText =
-          state.wallOutcome === "half_pass"
-            ? "👍 한 명 통과! +12"
-            : isDual
-            ? "🌈 2인 동시 완벽 통과!!"
-            : "✨ 쏙! 완벽 통과!!";
-        const bW = Math.min(w * 0.72, isCompact ? 290 : 440);
+        const isHalfPass = state.wallOutcome === "half_pass";
+        const burstText = isHalfPass
+          ? "한 명 통과! +12"
+          : isDual
+          ? "2인 동시 완벽 통과!!"
+          : "쏙! 완벽 통과!!";
+        const passIconKey = isHalfPass ? null : isDual ? "ui_rainbow" : "ui_sparkle";
+        const bW = Math.min(w * 0.72, isCompact ? 300 : 454);
         const bH = isCompact ? 46 : 68;
         const bX = w * 0.5 - bW * 0.5;
         const bY = gY + gH + (isCompact ? 16 : 28);
@@ -2443,12 +2486,18 @@ export class PixiGameRenderer {
           .fill({ color: 0x22ff88, alpha: 0.34 });
         drawGlossyPill(bX, bY, bW, bH, 0x16a34a, 0xffd43b, isCompact ? 3.5 : 5);
         // Flanking 3D golden stars on sticker banner
-        this.drawStar3D(this.uiGfx, bX + 6, bY + bH * 0.5, isCompact ? 14 : 22, isCompact ? 6.5 : 10, 0xffd43b, 0x1e3a5f, 3);
-        this.drawStar3D(this.uiGfx, bX + bW - 6, bY + bH * 0.5, isCompact ? 14 : 22, isCompact ? 6.5 : 10, 0xffd43b, 0x1e3a5f, 3);
+        const flankSz = isCompact ? 26 : 40;
+        if (!this.drawUiIcon(activeSprites, "wall_pass_star_l", "ui_star", bX + 6, bY + bH * 0.5, flankSz)) {
+          this.drawStar3D(this.uiGfx, bX + 6, bY + bH * 0.5, isCompact ? 14 : 22, isCompact ? 6.5 : 10, 0xffd43b, 0x1e3a5f, 3);
+        }
+        if (!this.drawUiIcon(activeSprites, "wall_pass_star_r", "ui_star", bX + bW - 6, bY + bH * 0.5, flankSz)) {
+          this.drawStar3D(this.uiGfx, bX + bW - 6, bY + bH * 0.5, isCompact ? 14 : 22, isCompact ? 6.5 : 10, 0xffd43b, 0x1e3a5f, 3);
+        }
+        const hasPassIc = passIconKey && this.drawUiIcon(activeSprites, "wall_pass_ic", passIconKey, bX + (isCompact ? 38 : 56), bY + bH * 0.5, (isCompact ? 24 : 34) * bPulse);
         const bTx = this.getText("wall_pass_sticker", burstText, "#14532d");
         activeTexts.add("wall_pass_sticker");
         bTx.text = burstText;
-        bTx.x = w * 0.5;
+        bTx.x = w * 0.5 + (hasPassIc ? (isCompact ? 12 : 16) : 0);
         bTx.y = bY + bH * 0.5;
         bTx.alpha = 1;
         bTx.scale.set((isCompact ? 0.68 : 1.02) * bPulse);
@@ -2457,16 +2506,17 @@ export class PixiGameRenderer {
 
     // Top-Right Combo Pill when wallCombo >= 2 (cleanly tucked below Score on compact 852x393!)
     if (combo >= 2) {
-      const cText = `🔥 ${combo} COMBO!`;
-      const cW = isCompact ? 120 : 158;
+      const cText = `${combo} COMBO!`;
+      const cW = isCompact ? 126 : 164;
       const cH = isCompact ? 28 : 40;
       const cX = isCompact ? w - cW - 18 : w - 332;
       const cY = isCompact ? 72 : 24;
       drawGlossyPill(cX, cY, cW, cH, combo >= 3 ? 0xff6b00 : 0x7c3aed, 0xffe875, isCompact ? 2.5 : 3);
+      const hasWallComboIc = this.drawUiIcon(activeSprites, "wall_combo_ic", "ui_fire", cX + (isCompact ? 18 : 26), cY + cH * 0.5, isCompact ? 17 : 24);
       const cTx = this.getText("wall_combo", cText, "#3b0764");
       activeTexts.add("wall_combo");
       cTx.text = cText;
-      cTx.x = cX + cW * 0.5;
+      cTx.x = cX + cW * 0.5 + (hasWallComboIc ? (isCompact ? 8 : 12) : 0);
       cTx.y = cY + cH * 0.5;
       cTx.alpha = 1;
       cTx.scale.set(isCompact ? 0.46 : 0.60);

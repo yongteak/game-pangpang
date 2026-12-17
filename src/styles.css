@@ -423,12 +423,12 @@ html, body {
   overflow: hidden;
 }
 .screen-title {
-  font-family: "Apple SD Gothic Neo", "Pretendard", sans-serif;
+  font-family: "Jua", "Apple SD Gothic Neo", "Pretendard", sans-serif;
   margin: 0;
   font-size: clamp(24px, 3vw, 32px);
   font-weight: 900;
   color: var(--ink);
-  letter-spacing: -0.5px;
+  letter-spacing: -0.3px;
 }
 
 /* 우측 상단 1인/2인 고시인성 세그먼트 토글 */
@@ -473,9 +473,9 @@ html, body {
   align-items: center;
   justify-content: center;
   width: 100%;
-  max-width: 1200px;
+  max-width: 1280px;
   margin: 0 auto;
-  gap: 8px;
+  gap: 12px;
   z-index: 2;
   min-height: 0;
 }
@@ -489,7 +489,7 @@ html, body {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  padding: 18px 8px 22px;
+  padding: 12px 8px 14px;
   touch-action: pan-y;
 }
 .carousel-track {
@@ -590,15 +590,6 @@ html, body {
   color: #FFFFFF;
   text-shadow: 0 3px 14px rgba(15, 25, 45, 0.65), 0 1px 3px rgba(15, 25, 45, 0.8);
 }
-.screen-select.live-camera .select-tip {
-  align-self: center;
-  background: rgba(15, 25, 45, 0.48);
-  color: #FFFFFF;
-  padding: 6px 18px;
-  border-radius: 999px;
-  backdrop-filter: blur(8px);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
-}
 .screen-select.live-camera .carousel-dots {
   background: rgba(15, 25, 45, 0.32);
   padding: 6px 14px;
@@ -693,7 +684,7 @@ html, body {
   background: rgba(255, 255, 255, 0.94);
   border: 4px solid #fff;
   border-radius: 28px;
-  padding: 10px 10px 15px;
+  padding: 12px 12px 16px;
   box-shadow: 0 14px 32px rgba(24, 38, 64, 0.22);
   cursor: pointer;
   text-align: center;
@@ -731,11 +722,11 @@ html, body {
   display: block;
 }
 .card-title {
-  font-family: "Apple SD Gothic Neo", "Pretendard", sans-serif;
-  font-size: clamp(16px, 2.0vw, 22px);
+  font-family: "Jua", "Apple SD Gothic Neo", "Pretendard", sans-serif;
+  font-size: clamp(17px, 2.1vw, 23px);
   font-weight: 900;
   color: var(--ink);
-  letter-spacing: -0.5px;
+  letter-spacing: -0.3px;
   margin-bottom: 7px;
   white-space: nowrap;
   overflow: hidden;
@@ -775,35 +766,8 @@ html, body {
   filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.18));
 }
 
-.select-tip {
-  text-align: center;
-  margin: 0;
-  font-size: 13px;
-  font-weight: 700;
-  color: #3D7B78;
-  z-index: 2;
-}
-.select-peeking-mascots {
-  position: absolute;
-  right: 14px;
-  bottom: -18px;
-  display: flex;
-  align-items: flex-end;
-  pointer-events: none;
-  z-index: 3;
-}
-.select-peeking-mascots .peek-momo {
-  width: clamp(64px, 8.5vw, 94px);
-  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.14));
-}
-.select-peeking-mascots .peek-popo {
-  width: clamp(68px, 9.2vw, 102px);
-  margin-left: -16px;
-  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.14));
-}
-
 /* ================================================================
- * 3. 인원 확인 & 카운트다운 오버레이 (시안 3번 1:1 매칭)
+ * 3. 인원 확인 및 카운트다운 오버레이 (시안 3번 1:1 매칭)
  * ================================================================ */
 .ready-top-bar {
   display: flex;
@@ -1607,23 +1571,6 @@ html, body {
   font-size: 13px;
   line-height: 1.45;
 }
-.settings-peeking-mascots {
-  position: absolute;
-  right: -12px;
-  bottom: -24px;
-  display: flex;
-  align-items: flex-end;
-  pointer-events: none;
-}
-.settings-peeking-mascots .peek-sm-momo {
-  width: 68px;
-  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.16));
-}
-.settings-peeking-mascots .peek-sm-popo {
-  width: 72px;
-  margin-left: -14px;
-  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.16));
-}
 
 /* ============================================================================
  * Custom 3D Clay Nintendo/Wii Game UI Icons (Zero OS System Emojis!)
@@ -1637,6 +1584,11 @@ html, body {
   flex-shrink: 0;
   pointer-events: none;
   filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.22));
+}
+.ui-ic-lg {
+  width: 26px;
+  height: 26px;
+  vertical-align: middle;
 }
 .ui-ic-pause {
   width: 24px;

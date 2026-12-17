@@ -123,7 +123,6 @@ class PangPangApp {
       carouselPrev: document.getElementById("btn-carousel-prev"),
       carouselNext: document.getElementById("btn-carousel-next"),
       carouselDots: document.getElementById("carousel-dots"),
-      noiseBanner: document.getElementById("noise-mode-banner"),
       freezeMeta: document.getElementById("freeze-meta"),
       readyLiveLabel: document.getElementById("ready-live-label"),
       readyBanner: document.getElementById("ready-banner"),
@@ -160,7 +159,7 @@ class PangPangApp {
     this.pixi.init();
 
     this.tracker = new PoseTracker(this.el.video, (msg) => {
-      this.el.cameraStatusPill.textContent = msg;
+      this.setClayRichText(this.el.cameraStatusPill, msg);
     });
 
     this.engine = new MiniGameEngine(this.sound, {
@@ -188,7 +187,7 @@ class PangPangApp {
           this.el.ingameCallout.classList.add("hidden");
           this.el.ingameCallout.classList.remove("fade-out");
         } else {
-          this.el.ingameCallout.textContent = text;
+          this.setClayRichText(this.el.ingameCallout, text);
           this.el.ingameCallout.classList.remove("hidden", "fade-out");
           if (autoHideMs > 0) {
             this.calloutFadeTimer = setTimeout(() => {
@@ -205,7 +204,7 @@ class PangPangApp {
         this.capturePolaroidSnapshot(payload);
       },
       onFinish: (summary) => {
-        this.el.clearSummary.textContent = summary;
+        this.setClayRichText(this.el.clearSummary, summary);
         if (this.selectedGame === "animal" || this.selectedGame === "wall") {
           this.renderPolaroidClearAlbum(summary);
         } else {
@@ -223,6 +222,48 @@ class PangPangApp {
     window.addEventListener("resize", () => this.resizeCanvas());
     window.__pangpang = this;
     requestAnimationFrame((t) => this.loop(t));
+  }
+
+  setClayRichText(el, raw) {
+    if (!el) return;
+    const iconMap = {
+      "⭐": "ui_star.png",
+      "🔥": "ui_fire.png",
+      "✨": "ui_sparkle.png",
+      "💖": "ui_heart.png",
+      "🌈": "ui_rainbow.png",
+      "👑": "fx_crown_gold.png",
+      "✋": "ui_hand.png",
+      "⏱️": "ui_timer.png",
+      "🌿": "ui_leaf.png",
+      "🛠️": "ui_gear.png",
+      "🐹": "mole_cute.png",
+      "🪵": "log_bridge.png",
+      "🦩": "animal_flamingo.png",
+      "🏃": "pose_run.png",
+      "🌴": "jungle_vine.png",
+      "🎉": "ui_sparkle.png",
+    };
+    const cleaned = String(raw || "")
+      .replace(/ · /g, " | ")
+      .replace(/·/g, "/");
+    const keys = Object.keys(iconMap).sort((a, b) => b.length - a.length);
+    const pattern = new RegExp(`(${keys.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "g");
+    const frag = document.createDocumentFragment();
+    cleaned.split(pattern).forEach((part) => {
+      if (!part) return;
+      const file = iconMap[part];
+      if (file) {
+        const img = document.createElement("img");
+        img.className = "ui-ic";
+        img.src = `./assets/${file}`;
+        img.alt = "";
+        frag.appendChild(img);
+      } else {
+        frag.appendChild(document.createTextNode(part));
+      }
+    });
+    el.replaceChildren(frag);
   }
 
   initCarousel() {
@@ -630,8 +671,8 @@ class PangPangApp {
     this.el.selectToggle1p.classList.toggle("active", p === 1);
     this.el.selectToggle2p.classList.toggle("active", p === 2);
     this.el.readyLiveLabel.innerHTML = this.settings.devMode
-      ? `<img class="ui-ic" src="./assets/ui_gear.png" alt="" /> DEV · ${p}P`
-      : `LIVE · ${p}P`;
+      ? `<img class="ui-ic" src="./assets/ui_gear.png" alt="" /> DEV | ${p}P`
+      : `LIVE | ${p}P`;
 
     this.el.setPlayers.querySelectorAll("button").forEach((b) => {
       b.classList.toggle("active", Number(b.dataset.val) === p);
@@ -639,10 +680,6 @@ class PangPangApp {
     this.el.setQuiet.checked = this.settings.quietMode;
     this.el.setDevMode.checked = Boolean(this.settings.devMode);
     this.el.devModeRow.classList.toggle("hidden", !DEV_URL);
-    this.el.noiseBanner.classList.remove("hidden");
-    this.el.noiseBanner.innerHTML = this.settings.quietMode
-      ? `<img class="ui-ic" src="./assets/ui_hand.png" alt="" /> 한 손을 카드에 1.5초 올리거나 화살표·터치로 골라요! · <img class="ui-ic" src="./assets/ui_leaf.png" alt="" /> 층간소음 모드 ON`
-      : `<img class="ui-ic" src="./assets/ui_hand.png" alt="" /> 한 손을 카드에 1.5초 올리거나 화살표·터치로 골라요!`;
     const flameImg = '<img class="flame-ic" src="./assets/ui_fire.png" alt="" />';
     this.el.freezeMeta.innerHTML = this.settings.quietMode
       ? `<span class="intensity-pill level-1" title="운동 강도"><span class="flames">${flameImg}</span>살살</span>`
@@ -1096,7 +1133,7 @@ class PangPangApp {
     this.el.countdownRing.classList.add("hidden");
     this.el.readyBanner.innerHTML =
       this.settings.players === 2
-        ? "모모·포포 자리에 서서 <strong>만세!</strong> 해주세요"
+        ? "모모와 포포 자리에 서서 <strong>만세!</strong> 해주세요"
         : "모모 자리에 서서 <strong>만세!</strong> 해주세요";
     this.showScreen("ready");
 
@@ -1404,7 +1441,7 @@ class PangPangApp {
     });
 
     if (this.el.albumSummary) {
-      this.el.albumSummary.textContent = summary;
+      this.setClayRichText(this.el.albumSummary, summary);
     }
     this.el.screens.clear.classList.add("has-polaroids");
     this.el.polaroidAlbum.classList.remove("hidden");
