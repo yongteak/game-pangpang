@@ -3,14 +3,40 @@ import SwiftUI
 
 // MARK: - Native AirPlay Picker Button (AVRoutePickerView)
 struct AirPlayButton: UIViewRepresentable {
+    var onWillBeginPresenting: (() -> Void)? = nil
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onWillBeginPresenting: onWillBeginPresenting)
+    }
+
     func makeUIView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
         picker.prioritizesVideoDevices = true
+        picker.backgroundColor = .clear
         picker.tintColor = .clear
         picker.activeTintColor = .clear
+        picker.delegate = context.coordinator
         return picker
     }
-    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
+        context.coordinator.onWillBeginPresenting = onWillBeginPresenting
+        uiView.delegate = context.coordinator
+        uiView.tintColor = .clear
+        uiView.activeTintColor = .clear
+    }
+
+    final class Coordinator: NSObject, AVRoutePickerViewDelegate {
+        var onWillBeginPresenting: (() -> Void)?
+
+        init(onWillBeginPresenting: (() -> Void)?) {
+            self.onWillBeginPresenting = onWillBeginPresenting
+        }
+
+        func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) {
+            onWillBeginPresenting?()
+        }
+    }
 }
 
 // MARK: - 1. Home Screen (1:1 Mockup + Smooth 1P/2P Slide + Rising Soap Bubbles)
@@ -205,21 +231,23 @@ struct HomeScreenView: View {
                     Spacer(minLength: isCompactH ? 14 : 28)
                 }
 
-                // Top-right AirPlay & Settings frosted glass buttons overlaid independently
+                // Top-right AirPlay and Settings frosted glass buttons overlaid independently
                 HStack(spacing: 12) {
                     ZStack {
+                        // Keep full opacity so SwiftUI's UIKitPlatformViewHost does not skip hit-testing;
+                        // clear tints hide the default glyph while ui_tv draws above with hit-testing disabled.
+                        AirPlayButton(onWillBeginPresenting: { SoundEngine.shared.playClick() })
+                            .frame(width: 50, height: 50)
                         BundleImage.swiftUIImage(named: "ui_tv")
                             .resizable()
                             .scaledToFit()
                             .frame(width: 30, height: 30)
                             .allowsHitTesting(false)
-                        AirPlayButton()
-                            .opacity(0.02)
                     }
                     .frame(width: 50, height: 50)
                     .background(.white.opacity(0.58), in: Circle())
                     .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.92), lineWidth: 1.8))
+                    .overlay(Circle().stroke(.white.opacity(0.92), lineWidth: 1.8).allowsHitTesting(false))
                     .shadow(color: Color(red: 0.16, green: 0.30, blue: 0.48).opacity(0.14), radius: 10, y: 4)
                     .accessibilityLabel("TV 미러링")
 
